@@ -4,13 +4,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams
 from rl_garden.hyperparameters.shared import OfflineOptimizationArgs
 from rl_garden.networks import Activation, KernelInit
 from rl_garden.networks.actor_critic import BackboneType
 
 
 @dataclass
-class QGFParams(OfflineOptimizationArgs):
+class QGFParams(OfflineOptimizationArgs, OfflineParams):
     """Defaults of the QGF learning algorithm."""
 
     # Target critic Polyak update coefficient.

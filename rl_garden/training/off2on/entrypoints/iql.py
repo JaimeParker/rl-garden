@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from typing import Literal, Optional
 
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.iql import Off2OnIQLParams, Off2OnIQLRun
+from rl_garden.hyperparameters.loop import run_kwargs
 
 from rl_garden.common.env_args import EnvBackendArgs
 from rl_garden.training.off2on.args import (
@@ -33,6 +35,11 @@ class IQLOff2OnArgs(VisionIQLOff2OnTrainingArgs, EnvBackendArgs):
     critic_subsample_size: Optional[int] = 2
     actor_use_layer_norm: bool = True
     critic_use_layer_norm: bool = True
+
+    # Image-observation replay defaults of the IQL off2on recipe.
+    buffer_size: int = 200_000
+    batch_size: int = 512
+    utd: float = 0.25
 
     warmup_steps: int = 0
     online_replay_mode: Literal["empty", "append", "mixed"] = "mixed"
@@ -56,30 +63,13 @@ def build_iql(args: IQLOff2OnArgs, env, eval_env, logger, checkpoint_dir):
 
     agent = construct_agent(
         Off2OnIQL,
-        **params_kwargs(args, Off2OnIQL.params_class),
+        **params_kwargs(args, Off2OnIQLParams),
+        **run_kwargs(args, Off2OnIQLRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
-        bootstrap_at_done=args.bootstrap_at_done,
         offline_sampling=args.offline_sampling,
         initial_training_phase=initial_training_phase_from_args(args),
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        num_eval_episodes=args.num_eval_episodes,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
     )
     if args.load_checkpoint is not None:

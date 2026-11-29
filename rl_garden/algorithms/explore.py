@@ -24,7 +24,7 @@ from typing import Any, Literal, Optional
 import numpy as np
 import torch
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import ExPLOReParams
 from rl_garden.algorithms.rlpd import RLPD
 from rl_garden.common.optim import make_optimizer
@@ -46,13 +46,17 @@ class ExPLORe(RLPD):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        params: ExPLOReParams | None = None,
+        params: Optional[ExPLOReParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **rlpd_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: rlpd_kwargs.pop(name) for name in tuple(rlpd_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         offline_relabel_type = params.offline_relabel_type
         use_rnd_offline = params.use_rnd_offline
         use_rnd_online = params.use_rnd_online
@@ -91,7 +95,7 @@ class ExPLORe(RLPD):
         self._relabeler: Optional[RewardMaskRelabeler] = None
         self._rnd: Optional[RNDBonus] = None
         self._offline_min_reward: Optional[torch.Tensor] = None
-        super().__init__(env, eval_env, params=params, **rlpd_kwargs)
+        super().__init__(env, eval_env, params=params, run=run, **rlpd_kwargs)
         if self.nstep > 1 and (self._relabeler is not None or self._rnd is not None):
             raise ValueError(
                 "ExPLORe's reward model and RND bonus label one transition "

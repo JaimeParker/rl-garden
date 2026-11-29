@@ -11,8 +11,15 @@ algorithm registration, environment backends, or replay/device behavior.
 - Add a public algorithm module under the appropriate
   `rl_garden/training/{online,offline,off2on}/entrypoints/` package. It must define the final
   Args composition, run function, and package-local registry call.
-- Put parameters shared by algorithms in the phase-local `args.py`. Keep only
-  genuinely cross-phase CLI primitives and helpers in `rl_garden/common/cli_args.py`.
+- Declare an algorithm's hyperparameters in its Params dataclass under
+  `rl_garden/hyperparameters/`, and hyperparameter groups shared by algorithms in
+  `rl_garden/hyperparameters/shared.py`. The phase-local `args.py` holds the
+  training Args that inherit a Params class, and the run, dataset and evaluation
+  settings shared within the phase (`OfflineDatasetArgs`, `OfflineEvalArgs`,
+  `Off2OnRunArgs`) with their compositions (`OfflineCommonArgs`,
+  `Off2OnCommonArgs`).
+  Keep only genuinely cross-phase CLI primitives and helpers in
+  `rl_garden/common/cli_args.py`.
 - `EnvRunArgs` and backend configuration are cross-phase environment concerns and
   belong in `rl_garden/common/env_args.py`.
 - Observation/encoder CLI ownership is centralized: every algorithm that

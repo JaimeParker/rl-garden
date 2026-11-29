@@ -10,6 +10,8 @@ docstring.
 from __future__ import annotations
 
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.chain_ppo import FlowPPOParams
+from rl_garden.hyperparameters.loop import OnPolicyRun, run_kwargs
 
 
 def build_flow_ppo(args, env, eval_env, logger, checkpoint_dir):
@@ -32,24 +34,12 @@ def build_flow_ppo(args, env, eval_env, logger, checkpoint_dir):
 
     agent = construct_agent(
         FlowPPO,
-        **params_kwargs(args, FlowPPO.params_class),
+        **params_kwargs(args, FlowPPOParams),
+        **run_kwargs(args, OnPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
         **image_kwargs,
-        num_steps=args.num_steps,
-        gamma=args.gamma,
-        gae_lambda=args.gae_lambda,
-        finite_horizon_gae=args.finite_horizon_gae,
-        bootstrap_at_done=args.bootstrap_at_done,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=False)

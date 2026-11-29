@@ -100,8 +100,7 @@ Use the WSRL entry in the offline registry on the chapter 04 file:
    CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 rl-garden-train-offline \
      wsrl --offline-dataset runs/chapter04-data/pendulum.h5 --dataset-backend h5 \
      --env-backend gymnasium --env-id Pendulum-v1 --buffer-device cpu --buffer-size \
-     256 --batch-size 16 --action-low -2 --action-high 2 --hidden-dim 32 \
-     --actor-hidden-layers 2 --critic-hidden-layers 2 --n-critics 2 \
+     256 --batch-size 16 --action-low -2 --action-high 2 --net-arch 32 32 --n-critics 2 \
      --critic-subsample-size 2 --gamma 0.99 --utd 1 --no-use-compile \
      --num-offline-steps 4 --eval-freq 0 --log-freq 2 --exp-name chapter05-offline
 
@@ -130,7 +129,7 @@ Override the simulator recipe with Gymnasium Pendulum and the matching architect
    CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 rl-garden-train-off2on \
      wsrl --config configs/off2on/wsrl.yaml --env-backend gymnasium --env-id \
      Pendulum-v1 --num-envs 1 --num-eval-envs 1 --buffer-device cpu --buffer-size 512 \
-     --batch-size 16 --hidden-dim 32 --actor-hidden-layers 2 --critic-hidden-layers 2 \
+     --batch-size 16 --net-arch 32 32 \
      --n-critics 2 --critic-subsample-size 2 --gamma 0.99 --utd 1 --training-freq 4 \
      --no-use-compile --num-offline-steps 0 --num-online-steps 64 --warmup-steps 16 \
      --learning-starts 16 --online-replay-mode empty --load-checkpoint \

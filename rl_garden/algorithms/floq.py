@@ -82,8 +82,8 @@ from rl_garden.common.logger import Logger
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.training_phase import InitialTrainingPhase
 from rl_garden.common.utils import polyak_update
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.fql import FloQParams
+from rl_garden.hyperparameters.fql import FloQCoreParams, FloQParams, Off2OnFloQParams
+from rl_garden.hyperparameters.loop import OfflineRun, OffPolicyRun
 from rl_garden.encoders.config import EncoderConfig
 from rl_garden.encoders.factory import build_observation_encoder
 from rl_garden.networks.critic_vector_field import integrate_returns
@@ -96,7 +96,7 @@ class FloQCore(FQLCore):
 
     def _init_floq_params(
         self,
-        params: FloQParams,
+        params: FloQCoreParams,
     ) -> None:
         if params.flow_num_ensembles < 1:
             raise ValueError(f"flow_num_ensembles must be >= 1, got {params.flow_num_ensembles}.")
@@ -317,51 +317,20 @@ class FloQ(FloQCore, OfflineRLAlgorithm):
         self,
         env: OfflineEnvSpec,
         *,
-        params: Optional[FloQParams] = None,
-        buffer_size: int = 1000000,
-        buffer_device: str = 'cuda',
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        offline_sampling: str = 'with_replace',
         actor_use_group_norm: bool = False,
         encoder_sharing: Optional[EncoderSharing] = None,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
-        seed: int = 1,
-        device: str | torch.device = 'auto',
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
+        params: Optional[FloQParams] = None,
+        run: Optional[OfflineRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            gamma=gamma,
-            offline_sampling=offline_sampling,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=eval_env, logger=logger, params=params, run=run
         )
         self._init_fql_params(
             params,
@@ -392,22 +361,13 @@ class _FloQRolloutTrainingShell(Off2OnReplayMixin, FloQCore, OffPolicyAlgorithm)
        extension point, minus chunking (FloQ has no action-chunking).
     """
 
-    params_class = FloQParams
+    params_class = Off2OnFloQParams
 
     def __init__(
         self,
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        params: Optional[FloQParams] = None,
-        buffer_size: int = 1000000,
-        buffer_device: str = 'cuda',
-        learning_starts: int = 4000,
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        training_freq: int = 64,
-        utd: float = 1.0,
-        bootstrap_at_done: str = 'truncated',
         online_episodes_per_iteration: Optional[int] = None,
         stats_window_size: Optional[int] = None,
         actor_use_group_norm: bool = False,
@@ -416,46 +376,21 @@ class _FloQRolloutTrainingShell(Off2OnReplayMixin, FloQCore, OffPolicyAlgorithm)
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         offline_sampling: Literal['with_replace', 'without_replace'] = 'with_replace',
-        seed: int = 1,
-        device: str | torch.device = 'auto',
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
+        params: Optional[Off2OnFloQParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=params.tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
+            logger=logger,
+            params=params,
+            run=run,
             online_episodes_per_iteration=online_episodes_per_iteration,
             stats_window_size=stats_window_size,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
             initial_training_phase=initial_training_phase,
         )
         self._init_fql_params(
@@ -484,4 +419,4 @@ class Off2OnFloQ(_FloQRolloutTrainingShell):
 
     _compatible_checkpoint_algorithms = ("Off2OnFloQ", "FloQ")
 
-    params_class = FloQParams
+    params_class = Off2OnFloQParams

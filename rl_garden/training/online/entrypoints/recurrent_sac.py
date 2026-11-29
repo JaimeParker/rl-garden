@@ -93,6 +93,10 @@ class RecurrentSACArgs(VisionRecurrentSACTrainingArgs, EnvBackendArgs):
     Env backend: ``--env_backend maniskill`` (default) or any other registered backend.
     """
 
+    buffer_size: int = 200_000
+    batch_size: int = 512
+    utd: float = 0.25
+
 
 
 

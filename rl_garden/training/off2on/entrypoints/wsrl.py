@@ -1,11 +1,13 @@
 """WSRL offline-to-online training registration."""
 
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, field
+from typing import Literal, Optional
 
 from rl_garden.common.cli_args import PolicyModuleArgs
 from rl_garden.common.env_args import EnvBackendArgs
-from rl_garden.hyperparameters.cql import WSRLParams
+from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.cql import CalQLRolloutRun, WSRLParams
+from rl_garden.hyperparameters.loop import run_kwargs
 from rl_garden.training.off2on.args import (
     VisionWSRLTrainingArgs,
     initial_training_phase_from_args,
@@ -18,10 +20,15 @@ class WSRLOff2OnArgs(VisionWSRLTrainingArgs, PolicyModuleArgs, EnvBackendArgs):
     """WSRL args. State-only observations by default; pass
     ``--obs.rgb <camera>`` for Dict/RGBD observations."""
 
-    # Legacy widths apply only when net_arch is None.
-    hidden_dim: int = 256
-    actor_hidden_layers: int = 3
-    critic_hidden_layers: int = 3
+    net_arch: Optional[tuple[int, ...] | dict[str, tuple[int, ...]]] = field(
+        default_factory=lambda: {"pi": (256, 256, 256), "qf": (256, 256, 256)}
+    )
+
+    # Image-observation replay defaults of the WSRL off2on recipe.
+    buffer_size: int = 200_000
+    batch_size: int = 512
+    utd: float = 0.25
+
     bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
 
 
@@ -42,43 +49,17 @@ def build_wsrl(args: WSRLOff2OnArgs, env, eval_env, logger, checkpoint_dir):
     if args.encoder_sharing is not None:
         image_kwargs["encoder_sharing"] = args.encoder_sharing
 
-    from rl_garden.hyperparameters import params_kwargs
-
-    net_arch = args.net_arch if args.net_arch is not None else {
-        "pi": [args.hidden_dim] * args.actor_hidden_layers,
-        "qf": [args.hidden_dim] * args.critic_hidden_layers,
-    }
-
-    learning_kwargs = params_kwargs(args, WSRLParams)
-    learning_kwargs["net_arch"] = net_arch
-
     agent = construct_agent(
         WSRL,
-        **learning_kwargs,
+        **params_kwargs(args, WSRLParams),
+        **run_kwargs(args, CalQLRolloutRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
         use_compile=args.use_compile,
         compile_mode=args.compile_mode,
-        bootstrap_at_done=args.bootstrap_at_done,
         initial_training_phase=initial_training_phase_from_args(args),
         offline_sampling=args.offline_sampling,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
         **policy_module_kwargs(args),
     )

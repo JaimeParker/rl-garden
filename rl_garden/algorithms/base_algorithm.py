@@ -39,7 +39,8 @@ from rl_garden.common.logger import Logger
 from rl_garden.common.training_phase import STANDARD_UPDATE_MASK, TrainingUpdateMask
 from rl_garden.common.utils import get_device, seed_everything
 from rl_garden.envs.wrappers.dict_state import VectorizedDictStateWrapper
-from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters import params_kwargs, resolve_params
+from rl_garden.hyperparameters.loop import reject_shared_fields
 from rl_garden.policies.base import BasePolicy
 
 
@@ -64,6 +65,9 @@ def _normalize_env_observation_space(env: Any) -> Any:
 class BaseAlgorithm(ObservationEncoderMixin, ABC):
     policy: BasePolicy
     params_class: Optional[type] = None
+    run_class: Optional[type] = None
+    # The resolved learning inputs, set by ``_bind_params``.
+    params: Optional[Any] = None
     _last_checkpoint_step: int = -1
 
     # Other algorithm class names whose checkpoints are safe to load, besides
@@ -294,6 +298,21 @@ class BaseAlgorithm(ObservationEncoderMixin, ABC):
             optimizer = getattr(self, name, None)
             if optimizer is not None:
                 optimizer.load_state_dict(state)
+
+    def _resolve_inputs(self, params, run, overrides):
+        """Resolve independent learning and run schemas, including subclass fields."""
+        param_names = {field.name for field in fields(self.params_class)}
+        run_names = {field.name for field in fields(self.run_class)}
+        reject_shared_fields(self, param_names, run_names)
+        unknown = overrides.keys() - param_names - run_names
+        if unknown:
+            raise TypeError(f"unexpected keyword argument(s): {', '.join(sorted(unknown))}")
+        return (
+            resolve_params(self.params_class, params,
+                           {k: v for k, v in overrides.items() if k in param_names}),
+            resolve_params(self.run_class, run,
+                           {k: v for k, v in overrides.items() if k in run_names}),
+        )
 
     def _bind_params(self, params: Any) -> None:
         self.params = params
@@ -535,9 +554,6 @@ class BaseAlgorithm(ObservationEncoderMixin, ABC):
                     f"empty {description}.",
                     stacklevel=3,
                 )
-
-    def save_replay_buffer(self, path: str | Path) -> Path:
-        return save_replay_buffer_file(path, self.replay_buffer)
 
     def load_replay_buffer(self, path: str | Path, strict: bool = True) -> None:
         load_replay_buffer_file(path, self.replay_buffer, strict=strict)

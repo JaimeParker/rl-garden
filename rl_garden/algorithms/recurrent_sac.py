@@ -11,9 +11,9 @@ this class only adds RNN-specific construction (a future ``TransformerSAC``
 would be the GTrXL-based sibling)."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import RecurrentSACParams
 from rl_garden.algorithms.sequence_sac import SequenceSAC
 from rl_garden.buffers.recurrent_replay_buffer import RecurrentReplayBuffer
@@ -29,13 +29,17 @@ class RecurrentSAC(SequenceSAC):
         self,
         env: Any,
         *,
-        params: RecurrentSACParams | None = None,
+        params: Optional[RecurrentSACParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **sequence_sac_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: sequence_sac_kwargs.pop(name) for name in tuple(sequence_sac_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         rnn_type = params.rnn_type
         rnn_hidden_size = params.rnn_hidden_size
         rnn_num_layers = params.rnn_num_layers
@@ -45,7 +49,7 @@ class RecurrentSAC(SequenceSAC):
         self.rnn_type: RNNType = rnn_type
         self.rnn_hidden_size = rnn_hidden_size
         self.rnn_num_layers = rnn_num_layers
-        super().__init__(env, params=params, **sequence_sac_kwargs)
+        super().__init__(env, params=params, run=run, **sequence_sac_kwargs)
 
     def _build_sequence_encoder(self, actor_extractor) -> RecurrentLatentEncoder:
         return RecurrentLatentEncoder(

@@ -14,35 +14,21 @@ from __future__ import annotations
 def build_flash_sac(args, env, eval_env, logger, checkpoint_dir):
     from rl_garden.hyperparameters import params_kwargs
     from rl_garden.hyperparameters.flash_sac import FlashSACParams
+    from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
     from rl_garden.algorithms.flash_sac import FlashSAC
     from rl_garden.training.inspection import construct_agent
 
     agent = construct_agent(
         FlashSAC,
         **params_kwargs(args, FlashSACParams),
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
         asymmetric_obs_dim=args.asymmetric_obs_dim,
         use_compile=args.use_compile,
         compile_mode=args.compile_mode,
         use_amp=args.use_amp,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=args.load_replay_buffer)
@@ -79,6 +65,9 @@ class FlashSACArgs(FlashSACTrainingArgs, ObservationArgs, EnvBackendArgs):
 
     ManiSkill-specific: ``--maniskill.sim-backend``, ``--maniskill.render-backend``.
     """
+
+    buffer_size: int = 10_000_000
+    batch_size: int = 2048
 
 
 def _flash_sac_algorithm_cls() -> type:

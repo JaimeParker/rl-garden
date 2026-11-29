@@ -6,6 +6,7 @@ separate critic encoder)."""
 
 from __future__ import annotations
 
+from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
 from rl_garden.hyperparameters.sac import SACFlowParams
 
 from rl_garden.hyperparameters import params_kwargs
@@ -18,10 +19,6 @@ def build_sac_flow(args, env, eval_env, logger, checkpoint_dir):
     from rl_garden.training.inspection import construct_agent
     from rl_garden.training.online.args import sac_initial_training_phase_from_args
 
-    net_arch = args.net_arch if args.net_arch is not None else {
-        "pi": [args.hidden_dim] * args.actor_hidden_layers,
-        "qf": [args.hidden_dim] * args.critic_hidden_layers,
-    }
 
     image_kwargs: dict = {}
     if args.obs.is_visual:
@@ -57,36 +54,19 @@ def build_sac_flow(args, env, eval_env, logger, checkpoint_dir):
         **{
             **learning_kwargs,
             "flow_hidden_dims": (list(args.flow_hidden_dims) if args.flow_hidden_dims is not None
-                                 else [args.flow_hidden_dim] * args.flow_hidden_layers),
-            "net_arch": net_arch,
+                                 else None),
         },
         env=env,
         eval_env=eval_env,
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         **image_kwargs,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        bootstrap_at_done=args.bootstrap_at_done,
-        training_freq=args.training_freq,
-        utd=args.utd,
         q_landscape_diagnostics=args.q_landscape_diagnostics,
         q_landscape_num_actions=args.q_landscape_num_actions,
         q_landscape_batch_size=args.q_landscape_batch_size,
         q_mc_diagnostics=args.q_mc_diagnostics,
         initial_training_phase=sac_initial_training_phase_from_args(args),
         critic_backbone_type=args.critic_backbone_type,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=args.load_replay_buffer)

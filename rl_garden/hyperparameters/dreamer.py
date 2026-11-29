@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, OffPolicyParams, OffPolicyRun, loop_field
+
 
 @dataclass
 class RSSMArchitectureParams:
@@ -33,7 +35,9 @@ class DreamerCoreParams(RSSMLossParams):
 
 
 @dataclass
-class DreamerV3Params(DreamerCoreParams, RSSMArchitectureParams):
+class DreamerV3Params(DreamerCoreParams, RSSMArchitectureParams, OffPolicyParams):
+    batch_size: int = loop_field(16)
+    learning_starts: int = loop_field(1_024)
     size: Literal["12M", "25M", "50M", "100M", "200M", "400M", "ncrl_m"] = "12M"
     # contdisc: official JAX default is True (continue-head target
     # multiplied by 1 - 1/horizon, imagination disc=1); r2dreamer has no
@@ -53,7 +57,12 @@ class DreamerV3Params(DreamerCoreParams, RSSMArchitectureParams):
 
 
 @dataclass
-class NCRLParams(DreamerCoreParams):
+class NCRLParams(DreamerCoreParams, OffPolicyParams):
+    """``learning_starts=None`` waits ten episodes."""
+
+    buffer_size: int = loop_field(250_000)
+    batch_size: int = loop_field(16)
+    learning_starts: Optional[int] = loop_field(None)
     train_ratio: float = 256.0
     imag_horizon: int = 16
     online_ratio: float = 0.75
@@ -83,7 +92,8 @@ class NCRLParams(DreamerCoreParams):
 
 
 @dataclass
-class RSSMPretrainParams(RSSMLossParams, RSSMArchitectureParams):
+class RSSMPretrainParams(RSSMLossParams, RSSMArchitectureParams, OfflineParams):
+    batch_size: int = loop_field(32)
     backbone: Literal["dreamer_v3", "ncrl"] = "dreamer_v3"
     size: str = "ncrl_m"
     deter: Optional[int] = None
@@ -96,3 +106,10 @@ class RSSMPretrainParams(RSSMLossParams, RSSMArchitectureParams):
     weight_decay: float = 1e-06
     grad_clip: float = 100.0
 
+
+@dataclass
+class NCRLRun(OffPolicyRun):
+    """Run settings of NCRL: 500-step evaluations every 5000 policy steps."""
+
+    eval_freq: int = 5_000
+    num_eval_steps: int = 500

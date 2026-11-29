@@ -188,9 +188,7 @@ def test_cql_accepts_and_wires_eval_env_constructor_args():
 def test_offline_cql_cli_network_args_build_net_arch():
     args = CQLArgs(
         offline_dataset="demo.h5",
-        hidden_dim=17,
-        actor_hidden_layers=2,
-        critic_hidden_layers=4,
+        net_arch={"pi": [17, 17], "qf": [17, 17, 17, 17]},
     )
 
     kwargs = _cql_kwargs(args, _offline_env(), Logger(log_type="none"))

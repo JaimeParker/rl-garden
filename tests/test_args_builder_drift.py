@@ -86,14 +86,8 @@ NOT_APPLICABLE = {'forward': {},
                                                                'critic ensemble',
                                       'std_parameterization': 'inherited Args field; this actor is '
                                                               'not a Gaussian actor'},
-          ('offline', 'a2a_bc'): {'eval_freq': 'inherited logging field; this bespoke runner '
-                                               'disables periodic evaluation',
-                                  'kernel_init': 'inherited Args field; A2A BC exposes separate '
-                                                 'decoder_kernel_init and flow_kernel_init',
-                                  'num_eval_steps': 'inherited logging field; this bespoke runner '
-                                                    'disables periodic evaluation',
-                                  'save_replay_buffer': 'inherited checkpoint field; this runner '
-                                                        'has no replay checkpoint support'},
+          ('offline', 'a2a_bc'): {'kernel_init': 'inherited Args field; A2A BC exposes separate '
+                                                 'decoder_kernel_init and flow_kernel_init'},
           ('offline', 'awac'): {'utd': 'inherited offline Args field; offline training counts '
                                        'gradient steps directly'},
           ('offline', 'bcq'): {'utd': 'inherited offline Args field; offline training counts '
@@ -108,27 +102,8 @@ NOT_APPLICABLE = {'forward': {},
                                 'lr_warmup_steps': 'inherited optimizer Args field; this '
                                                    'multi-stage algorithm has no LR scheduler '
                                                    'parameters',
-                                'offline_sampling': 'inherited offline Args field; this '
-                                                    'multi-stage algorithm owns its sampling',
                                 'utd': 'inherited offline Args field; offline training counts '
                                        'gradient steps directly'},
-          ('offline', 'consistency_distill_bc'): {'eval_freq': 'inherited logging field; this '
-                                                               'bespoke runner disables periodic '
-                                                               'evaluation',
-                                                  'num_eval_steps': 'inherited logging field; this '
-                                                                    'bespoke runner disables '
-                                                                    'periodic evaluation',
-                                                  'save_replay_buffer': 'inherited checkpoint '
-                                                                        'field; this runner has no '
-                                                                        'replay checkpoint '
-                                                                        'support'},
-          ('offline', 'diffusion_bc'): {'eval_freq': 'inherited logging field; this bespoke runner '
-                                                     'disables periodic evaluation',
-                                        'num_eval_steps': 'inherited logging field; this bespoke '
-                                                          'runner disables periodic evaluation',
-                                        'save_replay_buffer': 'inherited checkpoint field; this '
-                                                              'runner has no replay checkpoint '
-                                                              'support'},
           ('offline', 'fac'): {'actor_dropout_rate': 'inherited Args field; this flow actor has no '
                                                      'dropout parameter',
                                'utd': 'inherited offline Args field; offline training counts '
@@ -145,12 +120,6 @@ NOT_APPLICABLE = {'forward': {},
                                                      'dropout parameter',
                                'utd': 'inherited offline Args field; offline training counts '
                                       'gradient steps directly'},
-          ('offline', 'hilp'): {'eval_freq': 'inherited logging field; this bespoke runner '
-                                             'disables periodic evaluation',
-                                'num_eval_steps': 'inherited logging field; this bespoke runner '
-                                                  'disables periodic evaluation',
-                                'save_replay_buffer': 'inherited checkpoint field; this runner has '
-                                                      'no replay checkpoint support'},
           ('offline', 'idql'): {'critic_dropout_rate': 'inherited Args field; this algorithm has '
                                                        'no same-named normalization/dropout '
                                                        'parameter',
@@ -164,12 +133,6 @@ NOT_APPLICABLE = {'forward': {},
                                 'value_use_group_norm': 'inherited Args field; this algorithm has '
                                                         'no same-named normalization/dropout '
                                                         'parameter'},
-          ('offline', 'opal'): {'eval_freq': 'inherited logging field; this bespoke runner '
-                                             'disables periodic evaluation',
-                                'num_eval_steps': 'inherited logging field; this bespoke runner '
-                                                  'disables periodic evaluation',
-                                'save_replay_buffer': 'inherited checkpoint field; this runner has '
-                                                      'no replay checkpoint support'},
           ('offline', 'plas'): {'utd': 'inherited offline Args field; offline training counts '
                                        'gradient steps directly'},
           ('offline', 'qam'): {'actor_dropout_rate': 'inherited Args field; this flow actor has no '
@@ -202,22 +165,10 @@ NOT_APPLICABLE = {'forward': {},
                                       'gradient steps directly'},
           ('offline', 'rebrac'): {'utd': 'inherited offline Args field; offline training counts '
                                          'gradient steps directly'},
-          ('offline', 'rssm_pretrain'): {'eval_freq': 'inherited logging field; this bespoke '
-                                                      'runner disables periodic evaluation',
-                                         'num_eval_steps': 'inherited logging field; this bespoke '
-                                                           'runner disables periodic evaluation',
-                                         'save_replay_buffer': 'inherited checkpoint field; this '
-                                                               'runner has no replay checkpoint '
-                                                               'support'},
           ('offline', 'spot'): {'utd': 'inherited offline Args field; offline training counts '
                                        'gradient steps directly'},
           ('offline', 'td3_bc'): {'utd': 'inherited offline Args field; offline training counts '
                                          'gradient steps directly'},
-          ('offline', 'tdmpc2_multitask'): {'eval_freq': 'inherited logging field; this bespoke '
-                                                         'runner disables periodic evaluation',
-                                            'num_eval_steps': 'inherited logging field; this '
-                                                              'bespoke runner disables periodic '
-                                                              'evaluation'},
           ('offline', 'unio4'): {'lr_decay_steps': 'inherited optimizer Args field; this '
                                                    'multi-stage algorithm has no LR scheduler '
                                                    'parameters',
@@ -228,8 +179,6 @@ NOT_APPLICABLE = {'forward': {},
                                  'lr_warmup_steps': 'inherited optimizer Args field; this '
                                                     'multi-stage algorithm has no LR scheduler '
                                                     'parameters',
-                                 'offline_sampling': 'inherited offline Args field; this '
-                                                     'multi-stage algorithm owns its sampling',
                                  'utd': 'inherited offline Args field; offline training counts '
                                         'gradient steps directly'},
           ('offline', 'unio4_ope'): {'lr_decay_steps': 'inherited optimizer Args field; this '
@@ -244,8 +193,6 @@ NOT_APPLICABLE = {'forward': {},
                                      'lr_warmup_steps': 'inherited optimizer Args field; this '
                                                         'multi-stage algorithm has no LR scheduler '
                                                         'parameters',
-                                     'offline_sampling': 'inherited offline Args field; this '
-                                                         'multi-stage algorithm owns its sampling',
                                      'utd': 'inherited offline Args field; offline training counts '
                                             'gradient steps directly'},
           ('offline', 'value_flows'): {'actor_dropout_rate': 'inherited Args field; this flow '
@@ -293,10 +240,6 @@ IGNORED_TODAY = {'forward': {('offline', 'bppo'): {'encoder_sharing': 'accepted 
                                                       'the builder'},
              ('online', 'acrlpd'): {'nstep': 'the builder rejects any value but 1: the replay '
                                              'window is horizon_length'},
-             ('online', 'dagger'): {'eval_freq': 'accepted by the constructor, not passed by the '
-                                                 'builder',
-                                    'num_eval_steps': 'accepted by the constructor, not passed by '
-                                                      'the builder'},
              ('online', 'recurrent_sac'): {'critic_backbone_type': 'accepted by the constructor, '
                                                                    'not passed by the builder',
                                            'encoder_sharing': 'accepted by the constructor, not '
@@ -385,12 +328,19 @@ def _static_reads(module, function, seen=None):
 
 def constructor_parameters(cls):
     params_class = getattr(cls, "params_class", None)
+    from rl_garden.hyperparameters.loop import OfflineParams, OffPolicyParams, OnPolicyParams
+
+    run_class = (getattr(cls, "run_class", None)
+                 if params_class is not None
+                 and issubclass(params_class, (OfflineParams, OffPolicyParams, OnPolicyParams))
+                 else None)
+    schemas = [schema for schema in (params_class, run_class) if schema is not None]
     parameters = {
         field.name: inspect.Parameter(
             field.name, inspect.Parameter.KEYWORD_ONLY,
             default=field.default, annotation=field.type,
         )
-        for field in (() if params_class is None else dataclasses.fields(params_class))
+        for schema in schemas for field in dataclasses.fields(schema)
     }
     for base in cls.__mro__:
         init = vars(base).get("__init__")

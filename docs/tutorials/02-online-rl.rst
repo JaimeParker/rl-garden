@@ -34,7 +34,7 @@ Run the small Pendulum experiment:
      --env-backend gymnasium --env-id Pendulum-v1 --num-envs 1 \
      --num-eval-envs 1 --buffer-device cpu --total-timesteps 2000 \
      --learning-starts 100 --training-freq 4 --batch-size 64 \
-     --buffer-size 10000 --hidden-dim 64 --gamma 0.99 \
+     --buffer-size 10000 --net-arch 64 64 64 --gamma 0.99 \
      --eval-freq 0 --log-freq 500 --no-capture-video \
      --exp-name chapter02-sac
 
@@ -114,7 +114,7 @@ Use the checked-in SAC preset and override the task and smoke budget:
      --config configs/online/sac_state.yaml --env-id PushCube-v1 \
      --num-envs 16 --num-eval-envs 1 --total-timesteps 2000 \
      --learning-starts 100 --training-freq 4 --buffer-size 10000 \
-     --batch-size 64 --hidden-dim 64 --buffer-device cuda \
+     --batch-size 64 --net-arch 64 64 64 --buffer-device cuda \
      --eval-freq 0 --log-freq 500 --no-capture-video \
      --exp-name chapter02-pushcube
 

@@ -78,6 +78,7 @@ is saved under the checkpoint's ``policy`` namespace.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import math
 from collections import defaultdict
 from typing import Any, Iterator, Optional
@@ -85,8 +86,7 @@ from typing import Any, Iterator, Optional
 import torch
 import torch.nn as nn
 
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.supermimic import SuperMimicParams
+from rl_garden.hyperparameters.supermimic import SuperMimicParams, SuperMimicRun
 from rl_garden.algorithms.model_based import ModelBasedAlgorithm
 from rl_garden.buffers.state_sequence_replay_buffer import (
     HistorySample,
@@ -534,6 +534,7 @@ class SuperMimic(SuperMimicCore, ModelBasedAlgorithm):
     world_model_cls: type[StateSpaceWorldModel] = StateSpaceWorldModel
 
     params_class = SuperMimicParams
+    run_class = SuperMimicRun
 
     def __init__(
         self,
@@ -545,26 +546,13 @@ class SuperMimic(SuperMimicCore, ModelBasedAlgorithm):
         world_model_cls: Optional[type[StateSpaceWorldModel]] = None,
         sim_steps_per_iteration: Optional[int] = None,
         updates_per_iteration: Optional[int] = None,
-        buffer_size: Optional[int] = None,
-        buffer_device: str = "cuda",
-        learning_starts: Optional[int] = None,
-        gamma: float = 0.99,
         amp_dtype: Optional[str] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 1_000,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: SuperMimicParams | None = None,
+        run: SuperMimicRun | None = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         heads = params.heads
         replay_ratio = params.replay_ratio
         wm_hidden_dims = params.wm_hidden_dims
@@ -600,28 +588,26 @@ class SuperMimic(SuperMimicCore, ModelBasedAlgorithm):
             update_rate = updates_per_iteration / sim_steps_per_iteration
             utd = updates_per_iteration / training_freq
             warmup_steps = warmup_updates * training_freq
-        super().__init__(
-            env,
-            eval_env,
-            buffer_size=1000 * num_envs if buffer_size is None else buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=(wm_window + 2) * num_envs if learning_starts is None else learning_starts,
+        input_params = params
+        # World-model windows are the replay batch; tau is not read (no target networks).
+        params = dataclasses.replace(
+            params,
+            buffer_size=1000 * num_envs if params.buffer_size is None else params.buffer_size,
+            learning_starts=(
+                (wm_window + 2) * num_envs if params.learning_starts is None else params.learning_starts
+            ),
             batch_size=wm_batch_size,
-            gamma=gamma,
+            tau=0.01,
             training_freq=training_freq,
             utd=utd,
             bootstrap_at_done="truncated",
-            seed=seed,
-            device=device,
+        )
+        super().__init__(
+            env,
+            eval_env,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            params=params,
+            run=run,
             initial_training_phase=InitialTrainingPhase(
                 duration_steps=warmup_steps,
                 update_actor=False,
@@ -630,6 +616,7 @@ class SuperMimic(SuperMimicCore, ModelBasedAlgorithm):
             ),
         )
         self._bind_params(params)
+        self.params = input_params
         self.grad_steps_per_iteration = 1 if replay_ratio is not None else updates_per_iteration
         self.updates_per_env_step = update_rate
         self._update_credit = 0.0
@@ -646,7 +633,7 @@ class SuperMimic(SuperMimicCore, ModelBasedAlgorithm):
         self.critic_dims = tuple(critic_dims)
         self._init_supermimic_params(
             params=params,
-            gamma=gamma,
+            gamma=params.gamma,
             amp_dtype=amp_dtype,
         )
         self._obs_hist: Optional[torch.Tensor] = None

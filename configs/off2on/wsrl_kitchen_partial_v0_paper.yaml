@@ -51,9 +51,15 @@ reward_bias: -4.0
 # uniform override) -- matches train_config.py:kitchen_wsrl exactly. No
 # kernel_init override either: kitchen_wsrl doesn't set kernel_scale_final,
 # unlike antmaze_wsrl.
-hidden_dim: 512
-actor_hidden_layers: 3
-critic_hidden_layers: 3
+net_arch:
+  pi:
+  - 512
+  - 512
+  - 512
+  qf:
+  - 512
+  - 512
+  - 512
 
 # REDQ ensemble + LayerNorm: already WSRLOff2OnArgs's own defaults
 # (n_critics=10, critic_subsample_size=2, actor/critic_use_layer_norm=true),

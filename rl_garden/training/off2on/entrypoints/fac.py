@@ -40,7 +40,8 @@ the dataset in one buffer (``main.py:90-93,218``).
 from __future__ import annotations
 
 from rl_garden.hyperparameters import params_kwargs
-from rl_garden.hyperparameters.fql import FACParams
+from rl_garden.hyperparameters.fql import Off2OnFACParams
+from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
 
 
 def build_fac(args, env, eval_env, logger, checkpoint_dir):
@@ -57,36 +58,23 @@ def build_fac(args, env, eval_env, logger, checkpoint_dir):
     if args.encoder_sharing is not None:
         image_kwargs["encoder_sharing"] = args.encoder_sharing
 
-    learning_kwargs = params_kwargs(args, Off2OnFAC.params_class)
-    learning_kwargs["net_arch"] = list(args.net_arch) if args.net_arch is not None else [args.hidden_dim] * args.hidden_layers
+    learning_kwargs = params_kwargs(args, Off2OnFACParams)
+    learning_kwargs["net_arch"] = list(args.net_arch) if args.net_arch is not None else None
 
     agent = construct_agent(
         Off2OnFAC,
         **learning_kwargs,
+        # The agent's cadence is --online-eval-freq (0 when unset), not --eval-freq.
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir,
+                     eval_freq=args.online_eval_freq or 0),
         env=env,
         eval_env=eval_env,
         **image_kwargs,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
         alpha=args.alpha,
         actor_use_group_norm=args.actor_use_group_norm,
         initial_training_phase=initial_training_phase_from_args(args),
         offline_sampling=args.offline_sampling,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.online_eval_freq or 0,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=args.load_replay_buffer)
@@ -113,7 +101,7 @@ from rl_garden.training.off2on.registry import registry  # noqa: E402
 
 
 @dataclass
-class FACOff2OnArgs(FACParams, FQLTrainingArgs, ObservationArgs, EnvBackendArgs):
+class FACOff2OnArgs(Off2OnFACParams, FQLTrainingArgs, ObservationArgs, EnvBackendArgs):
     """FAC -- offline-to-online flow actor-critic with a BC-pretrain ->
     logp-cache -> conservative-actor-critic offline schedule, then online
     fine-tuning matching the reference's ``online_finetuning=True`` branch
@@ -126,10 +114,10 @@ class FACOff2OnArgs(FACParams, FQLTrainingArgs, ObservationArgs, EnvBackendArgs)
     q_agg: Literal['mean', 'min'] = 'min'
     online_replay_mode: Literal["empty", "append", "mixed"] = "append"
     warmup_steps: int = 0
+    # The off2on family's update-to-data ratio; the class default is 1.0.
+    utd: float = 4.0
     gamma: float = 0.995
     alpha: float = 10.0  # unused by FAC; kept only for FQLCore-signature compatibility
-    hidden_dim: int = 512
-    hidden_layers: int = 4
 
 
 def _off2_on_fac_algorithm_cls() -> type:

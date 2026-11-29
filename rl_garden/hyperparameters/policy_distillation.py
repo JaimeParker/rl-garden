@@ -4,11 +4,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OnPolicyParams
 from rl_garden.networks import KernelInit
 
 
 @dataclass
-class PolicyDistillationParams:
+class PolicyDistillationParams(OnPolicyParams):
     """Constructor defaults for PolicyDistillation."""
 
     num_learning_epochs: int = 5

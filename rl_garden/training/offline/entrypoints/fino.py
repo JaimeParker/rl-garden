@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Optional
 
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.fql import FINOParams
+from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
 from rl_garden.training.offline.args import (
     OfflineCommonArgs,
     OfflineDeviceArgs,
@@ -34,31 +36,18 @@ class FINOArgs(
 def _fino_kwargs(
     args: Any, env_spec: OfflineEnvSpec, logger: Logger, eval_env: Any = None
 ) -> dict:
-    from rl_garden.algorithms import FINO
     from rl_garden.common.cli_args import resolve_critic_encoder_config, resolve_obs_groups_config
 
     kwargs = {
-        **params_kwargs(args, FINO.params_class),
+        **params_kwargs(args, FINOParams),
+        **run_kwargs(args, OfflineRun, checkpoint_dir=None, checkpoint_freq=0,
+                     save_final_checkpoint=False,
+                     eval_freq=args.eval_freq if eval_env is not None else 0),
         "env": env_spec,
-        "buffer_size": args.buffer_size,
-        "buffer_device": args.buffer_device,
-        "batch_size": args.batch_size,
-        "gamma": args.gamma,
-        "offline_sampling": args.offline_sampling,
         "net_arch": list(args.net_arch) if args.net_arch is not None else None,
         "actor_use_group_norm": args.actor_use_group_norm,
-        "seed": args.seed,
-        "device": args.device,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
         "eval_env": eval_env,
-        "eval_freq": args.eval_freq if eval_env is not None else 0,
-        "num_eval_steps": args.num_eval_steps,
-        "checkpoint_dir": None,
-        "checkpoint_freq": 0,
-        "save_replay_buffer": args.save_replay_buffer,
-        "save_final_checkpoint": False,
         "encoder_config": args.encoder if args.obs.is_visual else None,
         "obs_groups": resolve_obs_groups_config(args),
         "critic_encoder_config": resolve_critic_encoder_config(args),

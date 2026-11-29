@@ -21,7 +21,8 @@ def build_supermimic(
     policy trains no observation encoder, so ``--encoder``/``--obs_groups``/
     ``--critic_encoder``/``--encoder_sharing`` are not read."""
     from rl_garden.hyperparameters import params_kwargs
-    from rl_garden.hyperparameters.supermimic import SuperMimicParams
+    from rl_garden.hyperparameters.loop import run_kwargs
+    from rl_garden.hyperparameters.supermimic import SuperMimicParams, SuperMimicRun
     from rl_garden.training.inspection import construct_agent
 
     if algorithm_cls is None:
@@ -29,38 +30,23 @@ def build_supermimic(
 
         algorithm_cls = SuperMimic
 
-    agent = construct_agent(
-        algorithm_cls,
-        **{
-            **params_kwargs(args, SuperMimicParams),
-            "wm_hidden_dims": tuple(args.wm_hidden_dims),
-            "head_hidden_dims": tuple(args.head_hidden_dims),
-            "goal_encoder_dims": tuple(args.goal_encoder_dims),
-            "decoder_dims": tuple(args.decoder_dims),
-            "critic_dims": tuple(args.critic_dims),
-            "actor_betas": tuple(args.actor_betas),
-        },
-        env=env,
-        eval_env=eval_env,
-        sim_steps_per_iteration=args.sim_steps_per_iteration,
-        updates_per_iteration=args.updates_per_iteration,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        gamma=args.gamma,
-        amp_dtype=args.amp_dtype,
-        seed=args.seed,
-        logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
-        **extra_kwargs,
-    )
+    kwargs = {
+        **params_kwargs(args, SuperMimicParams),
+        "wm_hidden_dims": tuple(args.wm_hidden_dims),
+        "head_hidden_dims": tuple(args.head_hidden_dims),
+        "goal_encoder_dims": tuple(args.goal_encoder_dims),
+        "decoder_dims": tuple(args.decoder_dims),
+        "critic_dims": tuple(args.critic_dims),
+        "actor_betas": tuple(args.actor_betas),
+        **run_kwargs(args, SuperMimicRun, checkpoint_dir=checkpoint_dir),
+        "env": env,
+        "eval_env": eval_env,
+        "sim_steps_per_iteration": args.sim_steps_per_iteration,
+        "updates_per_iteration": args.updates_per_iteration,
+        "amp_dtype": args.amp_dtype,
+        "logger": logger,
+    }
+    agent = construct_agent(algorithm_cls, **{**kwargs, **extra_kwargs})
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=args.load_replay_buffer)
     return agent

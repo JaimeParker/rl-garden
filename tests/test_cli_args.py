@@ -196,9 +196,7 @@ def test_sac_args_defaults_match_existing_cli() -> None:
     assert args.critic_subsample_size is None
     assert args.actor_use_layer_norm is False
     assert args.critic_use_layer_norm is False
-    assert args.hidden_dim == 256
-    assert args.actor_hidden_layers == 3
-    assert args.critic_hidden_layers == 3
+    assert args.net_arch is None
     assert args.actor_log_std_min == -5.0
     assert args.actor_log_std_mode == "clamp"
     assert args.critic_only_steps == 0
@@ -804,9 +802,7 @@ def test_wsrl_args_does_not_expose_calql_only_parity_fields() -> None:
     from rl_garden.training.off2on.entrypoints.wsrl import WSRLOff2OnArgs
 
     wsrl_consumed_fields = {
-        "hidden_dim",
-        "actor_hidden_layers",
-        "critic_hidden_layers",
+        "net_arch",
         "policy_log_std_multiplier",
         "policy_log_std_offset",
         "bootstrap_at_done",
@@ -843,7 +839,7 @@ def test_build_calql_forwards_stats_window_size_from_args_to_agent() -> None:
     env.single_observation_space = spaces.Box(low=-1, high=1, shape=(4,), dtype=np.float32)
     env.single_action_space = spaces.Box(low=-1, high=1, shape=(2,), dtype=np.float32)
 
-    args = CalQLOff2OnArgs(buffer_device="cpu", stats_window_size=10, hidden_dim=8)
+    args = CalQLOff2OnArgs(buffer_device="cpu", stats_window_size=10, net_arch=(8, 8))
     agent = build_calql(args, env, None, None, None)
 
     assert agent.stats_window_size == 10

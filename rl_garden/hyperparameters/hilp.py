@@ -3,11 +3,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from rl_garden.hyperparameters.loop import OfflineParams, loop_field
+
 
 @dataclass
-class HILPParams:
+class HILPParams(OfflineParams):
     """Defaults matching HILP construction."""
 
+    batch_size: int = loop_field(1024)
     skill_dim: int = 32
     value_hidden_dims: tuple[int, ...] = (512, 512, 512)
     actor_hidden_dims: tuple[int, ...] = (512, 512, 512)

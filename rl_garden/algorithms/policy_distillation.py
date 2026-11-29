@@ -63,8 +63,8 @@ import torch
 import torch.nn.functional as F
 from gymnasium import spaces
 
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.policy_distillation import PolicyDistillationParams
+from rl_garden.hyperparameters.loop import OnPolicyRun
 from rl_garden.algorithms.base_algorithm import BaseAlgorithm
 from rl_garden.algorithms.on_policy import OnPolicyAlgorithm
 from rl_garden.buffers.distillation_rollout_buffer import DistillationRolloutBuffer
@@ -150,44 +150,24 @@ class PolicyDistillation(OnPolicyAlgorithm):
         student_obs_keys: Sequence[str],
         eval_env: Optional[Any] = None,
         *,
-        num_steps: int = 50,
         encoder_config: Optional[EncoderConfig] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_final_checkpoint: bool = True,
-        params: PolicyDistillationParams | None = None,
+        params: Optional[PolicyDistillationParams] = None,
+        run: Optional[OnPolicyRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
+        input_params = params
+        # Distillation has no reward objective or GAE: whatever the caller gives, these are bound.
+        params = dataclasses.replace(
+            params, gamma=1.0, gae_lambda=1.0, finite_horizon_gae=False,
+            bootstrap_at_done="truncated",
+        )
         loss_type = params.loss_type
         net_arch = params.net_arch
         self._bind_params(params)
-        # Distillation has no reward objective or GAE.
-        super().__init__(
-            env=env,
-            eval_env=eval_env,
-            num_steps=num_steps,
-            gamma=1.0,
-            gae_lambda=1.0,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            finite_horizon_gae=False,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_final_checkpoint=save_final_checkpoint,
-        )
+        self.params = input_params
+        super().__init__(env=env, eval_env=eval_env, logger=logger, params=params, run=run)
 
         obs_space = self.env.single_observation_space
         if not hasattr(obs_space, "spaces"):

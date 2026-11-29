@@ -10,7 +10,7 @@ from typing import Any, Callable, ClassVar, Iterator, Mapping, Optional, Sequenc
 import numpy as np
 import torch
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OnPolicyRun
 from rl_garden.hyperparameters.ppo import PPOParams
 from rl_garden.algorithms.decision_mask import (
     DecisionMaskReader,
@@ -225,9 +225,6 @@ class PPO(OnPolicyAlgorithm):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        num_steps: int = 50,
-        gamma: float = 0.8,
-        gae_lambda: float = 0.9,
         actor_hidden_dims: Optional[Sequence[int]] = None,
         value_hidden_dims: Optional[Sequence[int]] = None,
         encoder_config: Optional[EncoderConfig] = None,
@@ -235,23 +232,13 @@ class PPO(OnPolicyAlgorithm):
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        finite_horizon_gae: bool = False,
-        bootstrap_at_done: str = "truncated",
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_final_checkpoint: bool = True,
         decision_level: bool = False,
         per_step_critic: bool = True,
         policy_graph: Optional[str] = None,
         actor_factory: Optional[PPOActorFactory] = None,
-        params: PPOParams | None = None,
+        params: Optional[PPOParams] = None,
+        run: Optional[OnPolicyRun] = None,
         **overrides: Any,
     ) -> None:
         """``decision_level=True`` reads the env's per-step decision keys:
@@ -289,7 +276,7 @@ class PPO(OnPolicyAlgorithm):
         with an entropy, ``lr_schedule="adaptive_kl"`` a Gaussian actor and
         ``decision_level`` an actor with per-dimension log-probs;
         ``actor_factory`` cannot be combined with ``policy_graph``."""
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         num_minibatches = params.num_minibatches
         update_epochs = params.update_epochs
         norm_adv = params.norm_adv
@@ -300,26 +287,9 @@ class PPO(OnPolicyAlgorithm):
         net_arch = params.net_arch
         log_std_init_per_dim = params.log_std_init_per_dim
         action_mean_bias_init = params.action_mean_bias_init
+        finite_horizon_gae = params.finite_horizon_gae
         self._bind_params(params)
-        super().__init__(
-            env=env,
-            eval_env=eval_env,
-            num_steps=num_steps,
-            gamma=gamma,
-            gae_lambda=gae_lambda,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            finite_horizon_gae=finite_horizon_gae,
-            bootstrap_at_done=bootstrap_at_done,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_final_checkpoint=save_final_checkpoint,
-        )
+        super().__init__(env=env, eval_env=eval_env, logger=logger, params=params, run=run)
         if num_minibatches <= 0:
             raise ValueError(
                 f"num_minibatches must be positive, got {num_minibatches}."
@@ -572,6 +542,9 @@ class PPO(OnPolicyAlgorithm):
             if isinstance(net_arch, dict):
                 if "pi" not in net_arch or "vf" not in net_arch:
                     raise ValueError("PPO net_arch dict must contain 'pi' and 'vf'.")
+                unknown = sorted(set(net_arch) - {"pi", "vf"})
+                if unknown:
+                    raise ValueError(f"PPO net_arch dict takes only 'pi' and 'vf', got {unknown}.")
                 return {"pi": list(net_arch["pi"]), "vf": list(net_arch["vf"])}
             return list(net_arch)
         if actor_hidden_dims is not None or value_hidden_dims is not None:

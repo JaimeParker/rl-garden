@@ -17,7 +17,7 @@ from typing import Any, Optional
 import torch
 import torch.nn.functional as F
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import RLPDHybridParams
 from rl_garden.algorithms.rlpd import RLPD
 from rl_garden.buffers.demo_intervention import DemoInterventionMixin
@@ -50,13 +50,17 @@ class RLPDHybrid(DemoInterventionMixin, RLPD):
         *,
         memory_efficient_buffer: bool = False,
         memory_efficient_frame_stack: int = 1,
-        params: RLPDHybridParams | None = None,
+        params: Optional[RLPDHybridParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **rlpd_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: rlpd_kwargs.pop(name) for name in tuple(rlpd_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         discrete_hidden_dim = params.discrete_hidden_dim
         discrete_lr = params.discrete_lr
         discrete_tau = params.discrete_tau
@@ -69,7 +73,7 @@ class RLPDHybrid(DemoInterventionMixin, RLPD):
         self.use_grasp_penalty = use_grasp_penalty
         self.memory_efficient_buffer = memory_efficient_buffer
         self.memory_efficient_frame_stack = memory_efficient_frame_stack
-        super().__init__(env, eval_env, params=params, **rlpd_kwargs)
+        super().__init__(env, eval_env, params=params, run=run, **rlpd_kwargs)
         if self.use_grasp_penalty:
             self._extra_batch_slice_keys = (*self._extra_batch_slice_keys, "grasp_penalty")
 

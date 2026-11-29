@@ -38,9 +38,13 @@ n_critics: 10
 critic_subsample_size: 2
 actor_use_layer_norm: true
 critic_use_layer_norm: true
-hidden_dim: 256
-actor_hidden_layers: 2
-critic_hidden_layers: 2
+net_arch:
+  pi:
+  - 256
+  - 256
+  qf:
+  - 256
+  - 256
 std_parameterization: exp
 kernel_init: orthogonal_near_zero_output
 

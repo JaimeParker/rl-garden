@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.ddpg import DDPGRun
+from rl_garden.hyperparameters.loop import run_kwargs
 from rl_garden.hyperparameters.td3 import TD3Params
 
 import warnings
@@ -36,32 +38,16 @@ def build_td3(args, env, eval_env, logger, checkpoint_dir):
 
     agent = construct_agent(
         TD3,
-        **params_kwargs(args, TD3.params_class),
+        **params_kwargs(args, TD3Params),
+        **run_kwargs(args, DDPGRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
         mmap_dir=args.mmap_dir,
         mmap_mode=args.mmap_mode,
         replay_lazy_next_obs=args.replay_lazy_next_obs,
         replay_pin_sampled_batch=args.replay_pin_sampled_batch,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        bootstrap_at_done=args.bootstrap_at_done,
-        training_freq=args.training_freq,
-        utd=args.utd,
         image_augmentation_seed=args.seed + 1_000_003,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
     )
     if args.load_checkpoint is not None:
@@ -115,19 +101,12 @@ class TD3Args(TD3Params, EnvRunArgs, CheckpointArgs, ObservationArgs, EnvBackend
     # --- Training ---
 
     total_timesteps: int = 1_000_000
-    buffer_size: int = 1_000_000
     buffer_device: str = "cuda"
     mmap_dir: str | None = None
     mmap_mode: Literal["create", "open"] = "create"
-    learning_starts: int = 4_000
-    batch_size: int = 256
 
     # --- DDPG ---
 
-    gamma: float = 0.99
-    bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
-    training_freq: int = 32
-    utd: float = 0.5
 
     # --- TD3 ---
 

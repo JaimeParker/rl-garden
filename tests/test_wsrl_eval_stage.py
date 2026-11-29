@@ -113,7 +113,7 @@ def test_off2on_wsrl_changes_from_calql_to_sac(
     directory = _train(
         "off2on", "wsrl", shared_inputs, tmp_path, online_replay_mode=mode,
         offline_data_ratio="0.5", num_offline_steps="8", num_online_steps="16",
-        actor_hidden_layers="2", critic_hidden_layers="1",
+        net_arch="pi 16 16 qf 16",
     )
     stages = {
         # Written by the offline loop of the off2on run.
@@ -213,7 +213,7 @@ def test_recorded_net_arch(net_arch, tmp_path, shared_inputs, monkeypatch):
     path = agent.save(tmp_path / "run" / "checkpoints" / "final.pt")
     actions = _actions(agent)
     # The entry's --net-arch takes the recorded widths as they are, also widths
-    # that --hidden-dim and the layer counts cannot express.
+    # with different widths in each layer.
     _, evaluated = _evaluate(path, "neither", tmp_path, monkeypatch, phase="off2on")
     assert torch.equal(_actions(evaluated), actions)
 

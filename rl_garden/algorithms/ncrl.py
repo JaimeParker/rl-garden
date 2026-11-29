@@ -76,8 +76,7 @@ from rl_garden.buffers.rehearsal_sequence_buffer import RehearsalSequenceBuffer,
 from rl_garden.buffers.sequence_replay_buffer import SequenceReplayBuffer
 from rl_garden.common.logger import Logger
 from rl_garden.encoders.config import EncoderConfig
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.dreamer import DreamerV3Params, NCRLParams
+from rl_garden.hyperparameters.dreamer import DreamerV3Params, NCRLParams, NCRLRun
 from rl_garden.networks.dreamer_nets import MLPHead
 from rl_garden.networks.ncrl_nets import NCRLHead
 from rl_garden.networks.returns import lambda_return
@@ -418,6 +417,7 @@ def _clip_decay_step(
 
 class NCRL(DreamerV3):
     params_class = NCRLParams
+    run_class = NCRLRun
     dreamer_inputs_class = DreamerV3Params
 
     _compatible_checkpoint_algorithms = ("NCRL",)
@@ -433,30 +433,17 @@ class NCRL(DreamerV3):
         prior_dataset_dir: Optional[str] = None,
         episode_frames: int = 1000,
         action_repeat: int = 2,
-        learning_starts: Optional[int] = None,
         padded_action_dim: Optional[int] = None,
-        batch_size: int = 16,
-        buffer_size: int = 250_000,
-        buffer_device: str = "cuda",
         compute_dtype: Optional[Literal["float32", "bfloat16"]] = None,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 5_000,
-        num_eval_steps: int = 500,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: Optional[NCRLParams] = None,
+        run: Optional[NCRLRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         kl_free = params.kl_free
         dyn_scale = params.dyn_scale
         rep_scale = params.rep_scale
@@ -477,7 +464,7 @@ class NCRL(DreamerV3):
 
         if not pretrained_world_model:
             raise ValueError("NCRL needs pretrained_world_model (an RSSMPretrain checkpoint); train from scratch with DreamerV3.")
-        if save_replay_buffer:
+        if run.save_replay_buffer:
             raise NotImplementedError(
                 "NCRL does not checkpoint its replay buffer: the prior half is rebuilt from the "
                 "saved retrieved-episode ids, the online half is not saved."
@@ -523,12 +510,11 @@ class NCRL(DreamerV3):
         self.warmup_steps = max(warmup_frames // action_repeat, 5 * self.episode_steps)
         self.padded_action_dim = int(hyper["padded_action_dim"])
         self._pretrained_checkpoint = checkpoint
+        learning_starts = params.learning_starts
         if learning_starts is None:
             learning_starts = 10 * self.episode_steps
 
-        super().__init__(
-            env=env,
-            eval_env=eval_env,
+        dreamer_params = self.dreamer_inputs_class(
             stoch=int(hyper["stoch"]),
             unimix=float(hyper["unimix"]),
             blocks=int(hyper["blocks"]),
@@ -539,7 +525,7 @@ class NCRL(DreamerV3):
             reward_bins=reward_bins,
             kl_free=kl_free,
             discount_horizon=1.0 / (1.0 - discount),
-            batch_size=batch_size,
+            batch_size=params.batch_size,
             batch_length=batch_length,
             train_ratio=train_ratio,
             imag_horizon=imag_horizon,
@@ -549,25 +535,20 @@ class NCRL(DreamerV3):
             rep_scale=rep_scale,
             recon_scale=recon_scale,
             slow_target_fraction=slow_target_fraction,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
+            buffer_size=params.buffer_size,
             learning_starts=learning_starts,
+        )
+        super().__init__(
+            env=env,
+            eval_env=eval_env,
             compute_dtype=compute_dtype,
             encoder_config=encoder_config,
             obs_groups=obs_groups,
             critic_encoder_config=critic_encoder_config,
             rssm_size=RSSMSize(**hyper["rssm_size"]),
-            seed=seed,
-            device=device,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=False,
-            save_final_checkpoint=save_final_checkpoint,
+            params=dreamer_params,
+            run=run,
         )
         self.size = str(hyper["size"])
         del self._pretrained_checkpoint

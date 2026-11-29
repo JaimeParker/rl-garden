@@ -11,7 +11,7 @@ from typing import Any, Optional
 import torch
 
 from rl_garden.algorithms.ddpg import DDPG
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.ddpg import DDPGRun
 from rl_garden.hyperparameters.td3 import TD3Params
 
 
@@ -39,17 +39,21 @@ class TD3(DDPG):
         eval_env: Optional[Any] = None,
         *,
         params: Optional[TD3Params] = None,
+        run: Optional[DDPGRun] = None,
         **ddpg_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: ddpg_kwargs.pop(name) for name in tuple(ddpg_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         self.policy_freq = params.policy_freq
         self.target_noise_std = params.target_noise_std
         self.target_noise_clip = params.target_noise_clip
 
-        super().__init__(env, eval_env, params=params, **ddpg_kwargs)
+        super().__init__(env, eval_env, params=params, run=run, **ddpg_kwargs)
 
     def _target_action_noise(self) -> tuple[float, float]:
         return self.target_noise_std, self.target_noise_clip

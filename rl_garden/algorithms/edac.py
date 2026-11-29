@@ -60,7 +60,7 @@ import torch
 
 from rl_garden.algorithms.offline import OfflineEnvSpec
 from rl_garden.algorithms.offline_sac import OfflineSAC
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.hyperparameters.offline_sac import EDACParams
 
 
@@ -77,16 +77,20 @@ class EDAC(OfflineSAC):
         env: OfflineEnvSpec,
         *,
         params: EDACParams | None = None,
+        run: OfflineRun | None = None,
         **kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: kwargs.pop(name) for name in tuple(kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         eta = params.eta
         if eta < 0:
             raise ValueError(f"eta must be >= 0, got {eta}.")
-        super().__init__(env=env, params=params, **kwargs)
+        super().__init__(env=env, params=params, run=run, **kwargs)
         self.eta = eta
 
     def _critic_diversity_loss(self, data) -> torch.Tensor:

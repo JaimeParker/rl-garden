@@ -160,6 +160,17 @@ OVERRIDES: dict[tuple[str, str], dict[str, str | bool]] = {
         "num_offline_steps": "3000000", "env_id": LOCOMOTION_NAMED_PENDULUM_ID},
 }
 
+# Preserve the small widths for entries whose CLI uses constructor names.
+for _name in ("sac", "sac_flow", "recurrent_sac", "transformer_sac", "rlpd",
+              "rlpd_hybrid", "explore", "supe", "acrlpd"):
+    OVERRIDES.setdefault(("online", _name), {})["net_arch"] = "16 16 16"
+for _name in ("cql", "calql", "wsrl"):
+    OVERRIDES.setdefault(("offline", _name), {})["net_arch"] = "pi 16 16 qf 16 16 16 16"
+OVERRIDES.setdefault(("off2on", "calql"), {})["net_arch"] = "16 16"
+OVERRIDES.setdefault(("off2on", "wsrl"), {})["net_arch"] = "16 16 16"
+for _name in ("fql", "acfql", "fac", "fino", "floq", "value_flows"):
+    OVERRIDES.setdefault(("off2on", _name), {})["net_arch"] = "16 16 16 16"
+
 # Algorithms whose builder refuses to run without a live eval env.
 EVAL_ONLY = {("offline", "bppo"), ("offline", "unio4"), ("offline", "unio4_ope")}
 

@@ -20,8 +20,8 @@ from rl_garden.common.logger import Logger
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.training_phase import InitialTrainingPhase
 from rl_garden.encoders.config import EncoderConfig
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.cql import CQLParams
+from rl_garden.hyperparameters.cql import CQLCoreParams, CQLParams, CQLRolloutParams
+from rl_garden.hyperparameters.loop import OfflineRun, OffPolicyRun
 from rl_garden.observations import ObsGroups
 from rl_garden.policies.contracts import SACActorCapabilities, policy_module_checkpoint_metadata
 from rl_garden.policies.sac_policy import SACActorFactory, SACPolicy, TemperatureLagrange
@@ -81,7 +81,6 @@ class CQLCore(SACCore):
     def _init_cql_params(
         self,
         *,
-        utd: float,
         use_compile: bool = False,
         compile_mode: Literal['default', 'reduce-overhead', 'max-autotune'] = 'default',
         actor_hidden_dims: Optional[Sequence[int]] = None,
@@ -90,21 +89,14 @@ class CQLCore(SACCore):
         critic_spatial_emb_dim: int = 1024,
         policy_kwargs: Optional[dict[str, Any]] = None,
         actor_factory: Optional[SACActorFactory] = None,
-        seed: int = 1,
-        device: str | torch.device = 'auto',
-        logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1000,
-        params: CQLParams,
+        params: CQLCoreParams,
     ) -> None:
         ent_coef = params.ent_coef
         grad_clip_norm = params.grad_clip_norm
         net_arch = params.net_arch
         target_entropy = params.target_entropy
         self._bind_params(params)
-        del seed, device, logger, std_log, log_freq
         self.actor_factory = actor_factory
-        self.utd = utd
         if self.grad_clip_norm is not None and self.grad_clip_norm <= 0:
             raise ValueError(f"grad_clip_norm must be positive or None, got {grad_clip_norm}.")
         self.use_compile = use_compile
@@ -232,6 +224,9 @@ class CQLCore(SACCore):
             if isinstance(net_arch, dict):
                 if "pi" not in net_arch or "qf" not in net_arch:
                     raise ValueError("net_arch dict must contain both 'pi' and 'qf' keys.")
+                unknown = sorted(set(net_arch) - {"pi", "qf"})
+                if unknown:
+                    raise ValueError(f"net_arch dict takes only 'pi' and 'qf', got {unknown}.")
                 return {"pi": list(net_arch["pi"]), "qf": list(net_arch["qf"])}
             return list(net_arch)
 
@@ -660,21 +655,13 @@ class _CQLRolloutTrainingShell(CQLCore, OffPolicyAlgorithm):
        shape and arguments of this shell may change without notice.
     """
 
-    params_class = CQLParams
+    params_class = CQLRolloutParams
 
     def __init__(
         self,
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        buffer_size: int = 1000000,
-        buffer_device: str = 'cuda',
-        learning_starts: int = 4000,
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        training_freq: int = 64,
-        utd: float = 1.0,
-        bootstrap_at_done: str = 'truncated',
         online_episodes_per_iteration: Optional[int] = None,
         stats_window_size: Optional[int] = None,
         use_compile: bool = False,
@@ -684,53 +671,26 @@ class _CQLRolloutTrainingShell(CQLCore, OffPolicyAlgorithm):
         actor_feature_dim: Optional[int] = None,
         critic_spatial_emb_dim: int = 1024,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = 'auto',
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
         actor_factory: Optional[SACActorFactory] = None,
-        params: CQLParams | None = None,
+        params: CQLRolloutParams | None = None,
+        run: OffPolicyRun | None = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=params.tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
+            logger=logger,
+            params=params,
+            run=run,
             online_episodes_per_iteration=online_episodes_per_iteration,
             stats_window_size=stats_window_size,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
             initial_training_phase=initial_training_phase,
         )
         self._init_cql_params(
             params=params,
-            utd=utd,
             use_compile=use_compile,
             compile_mode=compile_mode,
             actor_hidden_dims=actor_hidden_dims,
@@ -739,11 +699,6 @@ class _CQLRolloutTrainingShell(CQLCore, OffPolicyAlgorithm):
             critic_spatial_emb_dim=critic_spatial_emb_dim,
             policy_kwargs=policy_kwargs,
             actor_factory=actor_factory,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
         )
         self._setup_model()
 
@@ -759,11 +714,7 @@ class CQL(CQLCore, OfflineRLAlgorithm):
         self,
         env: OfflineEnvSpec,
         *,
-        buffer_size: int = 1000000,
-        buffer_device: str = 'cuda',
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        offline_sampling: str = 'with_replace',
+        # Read by SACCore.train (critic updates per actor update); the offline loop has no such input.
         utd: float = 1.0,
         use_compile: bool = False,
         compile_mode: Literal['default', 'reduce-overhead', 'max-autotune'] = 'default',
@@ -776,42 +727,16 @@ class CQL(CQLCore, OfflineRLAlgorithm):
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = 'auto',
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         actor_factory: Optional[SACActorFactory] = None,
         params: CQLParams | None = None,
+        run: OfflineRun | None = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            gamma=gamma,
-            offline_sampling=offline_sampling,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=eval_env, logger=logger, params=params, run=run
         )
         self.encoder_config = encoder_config
         self.obs_groups = obs_groups
@@ -819,7 +744,6 @@ class CQL(CQLCore, OfflineRLAlgorithm):
         self.encoder_sharing = encoder_sharing
         self._init_cql_params(
             params=params,
-            utd=utd,
             use_compile=use_compile,
             compile_mode=compile_mode,
             actor_hidden_dims=actor_hidden_dims,
@@ -828,12 +752,8 @@ class CQL(CQLCore, OfflineRLAlgorithm):
             critic_spatial_emb_dim=critic_spatial_emb_dim,
             policy_kwargs=policy_kwargs,
             actor_factory=actor_factory,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
         )
+        self.utd = utd
 
         self._setup_model()
 

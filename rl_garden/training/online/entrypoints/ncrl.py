@@ -23,7 +23,8 @@ def resolve_episode_timing(args) -> tuple[int, int]:
 
 def build_ncrl(args, env, eval_env, logger, checkpoint_dir):
     from rl_garden.hyperparameters import params_kwargs
-    from rl_garden.hyperparameters.dreamer import NCRLParams
+    from rl_garden.hyperparameters.dreamer import NCRLParams, NCRLRun
+    from rl_garden.hyperparameters.loop import run_kwargs
 
     import dataclasses
 
@@ -45,6 +46,7 @@ def build_ncrl(args, env, eval_env, logger, checkpoint_dir):
     agent = construct_agent(
         NCRL,
         **learning_kwargs,
+        **run_kwargs(args, NCRLRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
         pretrained_world_model=pretrained_world_model,
@@ -53,25 +55,12 @@ def build_ncrl(args, env, eval_env, logger, checkpoint_dir):
         prior_dataset_dir=args.prior_dataset_dir,
         episode_frames=episode_frames,
         action_repeat=action_repeat,
-        learning_starts=args.learning_starts,
         padded_action_dim=args.padded_action_dim,
-        batch_size=args.batch_size,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
         compute_dtype=args.compute_dtype,
         encoder_config=encoder_config,
         obs_groups=resolve_obs_groups_config(args),
         critic_encoder_config=resolve_critic_encoder_config(args),
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=False)

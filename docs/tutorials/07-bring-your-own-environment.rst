@@ -110,7 +110,7 @@ Tell the Gymnasium backend which module performs registration:
    PYTHONPATH=examples/tutorials CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 rl-garden-train-online \
      sac --env-backend gymnasium --env-id TutorialLineReach-v0 \
      --gymnasium.import-modules ch07_my_env --num-envs 1 --num-eval-envs 1 \
-     --buffer-device cpu --buffer-size 512 --batch-size 16 --hidden-dim 32 \
+     --buffer-device cpu --buffer-size 512 --batch-size 16 --net-arch 32 32 32 \
      --learning-starts 16 --training-freq 4 --total-timesteps 64 --eval-freq 0 \
      --log-freq 32 --no-capture-video --exp-name chapter07-gymnasium
 
@@ -163,7 +163,7 @@ Run the provided task through its registered backend:
 
    CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 rl-garden-train-online \
      sac --env-backend custom --env-id PointReach-v0 --num-envs 1 --num-eval-envs 1 \
-     --buffer-device cpu --buffer-size 512 --batch-size 16 --hidden-dim 32 \
+     --buffer-device cpu --buffer-size 512 --batch-size 16 --net-arch 32 32 32 \
      --learning-starts 16 --training-freq 4 --total-timesteps 64 --eval-freq 0 \
      --log-freq 32 --no-capture-video --exp-name chapter07-custom
 

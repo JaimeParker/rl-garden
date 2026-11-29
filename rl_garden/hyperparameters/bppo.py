@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, OfflineRun
 from rl_garden.networks.mlp import KernelInit
 from rl_garden.networks.actor_critic import BackboneType
 
@@ -24,7 +25,7 @@ class BPPOCriticParams:
 
 
 @dataclass
-class BPPOParams(BPPOCriticParams):
+class BPPOParams(BPPOCriticParams, OfflineParams):
     """Single-actor PPO improvement settings."""
 
     actor_lr: float = 0.0001
@@ -42,3 +43,10 @@ class BPPOParams(BPPOCriticParams):
     kernel_init: Optional[KernelInit] = None
     backbone_type: BackboneType = 'mlp'
     std_parameterization: Literal['exp', 'uniform'] = 'exp'
+
+
+@dataclass
+class BPPORun(OfflineRun):
+    """Run settings of the BPPO family: evaluation over ten episodes."""
+
+    num_eval_episodes: int = 10

@@ -3,10 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from rl_garden.hyperparameters import params_kwargs
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from rl_garden.training.offline.args import (
-    OfflineActorArgs,
     OfflineCommonArgs,
     OfflineDeviceArgs,
     OfflineDiscountArgs,
@@ -25,7 +24,6 @@ class UniO4Args(
     OfflineCommonArgs,
     OfflineDeviceArgs,
     OfflineDiscountArgs,
-    OfflineActorArgs,
 ):
     """Uni-O4 (Unifying Online and Offline RL with Multi-Step On-Policy
     Optimization) offline pretraining -- BC-ensemble diversity + shared-
@@ -38,53 +36,27 @@ class UniO4Args(
     remain.
     """
 
-    # None uses the older --actor-use-layer-norm flag.
-    use_layer_norm: Optional[bool] = None
-
-    # None uses the older --actor-use-group-norm flag.
-    use_group_norm: Optional[bool] = None
-
-    # None uses the older --actor-dropout-rate flag.
-    dropout_rate: Optional[float] = None
+    use_layer_norm: bool = True
 
 
 def _unio4_kwargs(
     args: Any, env_spec: OfflineEnvSpec, logger: Logger, eval_env: Any = None
 ) -> dict:
-    from rl_garden.algorithms import UniO4
+    from rl_garden.hyperparameters.bppo import BPPORun
+    from rl_garden.hyperparameters.loop import run_kwargs
+    from rl_garden.hyperparameters.unio4 import UniO4Params
 
     return {
-        **params_kwargs(args, UniO4.params_class),
-        "env": env_spec,
-        "buffer_size": args.buffer_size,
-        "buffer_device": args.buffer_device,
-        "batch_size": args.batch_size,
-        "gamma": args.gamma,
-        "use_layer_norm": (
-            args.actor_use_layer_norm if args.use_layer_norm is None else args.use_layer_norm
-        ),
-        "use_group_norm": (
-            args.actor_use_group_norm if args.use_group_norm is None else args.use_group_norm
-        ),
-        "dropout_rate": (
-            args.actor_dropout_rate if args.dropout_rate is None else args.dropout_rate
-        ),
-        "seed": args.seed,
-        "device": args.device,
-        "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
-        "eval_env": eval_env,
-        "eval_freq": args.eval_freq if eval_env is not None else 0,
-        "num_eval_steps": args.num_eval_steps,
-        "num_eval_episodes": args.num_eval_episodes,
+        **params_kwargs(args, UniO4Params),
         # checkpoint_dir/checkpoint_freq/save_final_checkpoint are driven by
         # run_offline_pretraining directly (see _run_offline), not the agent
         # constructor -- matches bc.py/bppo.py's convention.
-        "checkpoint_dir": None,
-        "checkpoint_freq": 0,
-        "save_replay_buffer": args.save_replay_buffer,
-        "save_final_checkpoint": False,
+        **run_kwargs(args, BPPORun, checkpoint_dir=None, checkpoint_freq=0,
+                     save_final_checkpoint=False,
+                     eval_freq=args.eval_freq if eval_env is not None else 0),
+        "env": env_spec,
+        "logger": logger,
+        "eval_env": eval_env,
     }
 
 

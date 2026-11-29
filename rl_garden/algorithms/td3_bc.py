@@ -31,7 +31,7 @@ from rl_garden.common.logger import Logger
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.utils import polyak_update
 from rl_garden.encoders.config import EncoderConfig
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.hyperparameters.td3_bc import TD3BCParams, TD3CoreParams
 from rl_garden.observations import ObsGroups, ObservationSchema
 from rl_garden.policies.td3_bc_policy import TD3BCPolicy
@@ -318,51 +318,20 @@ class TD3BC(TD3BCCore, OfflineRLAlgorithm):
         self,
         env: OfflineEnvSpec,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        offline_sampling: str = "with_replace",
         params: Optional[TD3BCParams] = None,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
         image_augmentation_seed: Optional[int] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
+        run: Optional[OfflineRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            gamma=gamma,
-            offline_sampling=offline_sampling,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=eval_env, logger=logger, params=params, run=run
         )
         self._init_td3bc_params(
             params=params,

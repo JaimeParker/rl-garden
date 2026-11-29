@@ -22,8 +22,8 @@ from typing import Any, Optional
 import torch
 
 from rl_garden.algorithms.offline import OfflineEnvSpec, OfflineRLAlgorithm
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.flow_bc import FlowBCParams
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.buffers.replay_buffer import ReplayBuffer
 from rl_garden.common.logger import Logger
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
@@ -52,49 +52,22 @@ class FlowBC(OfflineRLAlgorithm):
         self,
         env: OfflineEnvSpec,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        batch_size: int = 256,
-        offline_sampling: str = "with_replace",
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         image_augmentation_seed: Optional[int] = None,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: Optional[FlowBCParams] = None,
+        run: Optional[OfflineRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
+        input_params = params
+        # FlowBC never reads the discount: whatever the caller gives, the bound value is 0.99.
+        params = dataclasses.replace(params, gamma=0.99)
         super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            gamma=0.99,  # not used by FlowBC; inherited field
-            offline_sampling=offline_sampling,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=eval_env, logger=logger, params=params, run=run
         )
         if params.grad_clip_norm is not None and params.grad_clip_norm <= 0:
             raise ValueError(
@@ -102,6 +75,7 @@ class FlowBC(OfflineRLAlgorithm):
             )
 
         self._bind_params(params)
+        self.params = input_params
         self.net_arch: list[int] = (
             list(params.net_arch) if params.net_arch is not None else [512, 512, 512, 512]
         )

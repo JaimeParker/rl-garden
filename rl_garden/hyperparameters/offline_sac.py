@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams
 from rl_garden.hyperparameters.shared import OfflineOptimizationArgs
 
 
 @dataclass
-class OfflineSACParams(OfflineOptimizationArgs):
-    """Constructor defaults for OfflineSAC."""
+class OfflineSACParams(OfflineOptimizationArgs, OfflineParams):
+    """Constructor defaults for OfflineSAC; its loop defaults come only from OfflineParams."""
 
     tau: float = 0.005
     policy_lr: float = 0.0003

@@ -86,5 +86,5 @@ def test_d4rl_expansion_presets_are_strict_and_complete():
     assert configs["kitchen-complete-v0"].critic_use_layer_norm is True
     assert configs["kitchen-mixed-v0"].offline_data_ratio == 0.25
     assert configs["kitchen-mixed-v0"].cql_importance_sample is False
-    assert configs["relocate-expert-v1"].hidden_dim == 256
+    assert configs["relocate-expert-v1"].net_arch == {"pi": (256, 256, 256), "qf": (256, 256, 256)}
     assert configs["relocate-expert-v1"].num_eval_episodes == 10

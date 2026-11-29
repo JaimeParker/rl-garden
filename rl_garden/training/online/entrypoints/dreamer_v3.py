@@ -6,6 +6,7 @@ from __future__ import annotations
 def build_dreamer_v3(args, env, eval_env, logger, checkpoint_dir):
     from rl_garden.hyperparameters import params_kwargs
     from rl_garden.hyperparameters.dreamer import DreamerV3Params
+    from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
 
     import dataclasses
 
@@ -25,33 +26,18 @@ def build_dreamer_v3(args, env, eval_env, logger, checkpoint_dir):
         encoder_config = dataclasses.replace(encoder_config, backbone="dreamer_conv")
 
     learning_kwargs = params_kwargs(args, DreamerV3Params)
-    learning_kwargs["discount_horizon"] = (
-        args.horizon if args.discount_horizon is None else args.discount_horizon
-    )
 
     agent = construct_agent(
         DreamerV3,
         **learning_kwargs,
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        batch_size=args.batch_size,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
         compute_dtype=args.compute_dtype,
         encoder_config=encoder_config if args.obs.is_visual else None,
         obs_groups=resolve_obs_groups_config(args),
         critic_encoder_config=resolve_critic_encoder_config(args),
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=args.load_replay_buffer)

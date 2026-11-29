@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from rl_garden.hyperparameters import params_kwargs
 
+from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
 from rl_garden.hyperparameters.sac import ACRLPDParams
 
 
@@ -37,10 +38,6 @@ def build_acrlpd(args, env, eval_env, logger, checkpoint_dir):
             "leave the checkpoint unset for action chunks."
         )
 
-    net_arch = args.net_arch if args.net_arch is not None else {
-        "pi": [args.hidden_dim] * args.actor_hidden_layers,
-        "qf": [args.hidden_dim] * args.critic_hidden_layers,
-    }
     image_kwargs: dict = {
         "encoder_config": args.encoder if args.obs.is_visual else None,
         "obs_groups": resolve_obs_groups_config(args),
@@ -55,34 +52,17 @@ def build_acrlpd(args, env, eval_env, logger, checkpoint_dir):
         ACRLPD,
         **{
             **learning_kwargs,
-            "net_arch": net_arch,
         },
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        bootstrap_at_done=args.bootstrap_at_done,
-        training_freq=args.training_freq,
-        utd=args.utd,
         initial_training_phase=sac_initial_training_phase_from_args(args),
         critic_backbone_type=args.critic_backbone_type,
         q_landscape_diagnostics=args.q_landscape_diagnostics,
         q_landscape_num_actions=args.q_landscape_num_actions,
         q_landscape_batch_size=args.q_landscape_batch_size,
         q_mc_diagnostics=args.q_mc_diagnostics,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
         **policy_module_kwargs(args),
     )

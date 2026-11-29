@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, OffPolicyParams, OffPolicyRun, loop_field
 from rl_garden.hyperparameters.shared import OfflineOptimizationArgs
 from rl_garden.networks import KernelInit
 
 
 @dataclass
-class CQLParams(OfflineOptimizationArgs):
+class CQLCoreParams(OfflineOptimizationArgs):
     """Shared constructor defaults for the CQL loss core."""
 
     tau: float = 0.005
@@ -56,7 +57,22 @@ class CQLParams(OfflineOptimizationArgs):
 
 
 @dataclass
-class CalQLParams(CQLParams):
+class CQLParams(CQLCoreParams, OfflineParams):
+    """Offline CQL: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class CQLRolloutParams(CQLCoreParams, OffPolicyParams):
+    """Rollout CQL: explicit differences from the off-policy loop defaults."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(CQLCoreParams.tau)
+    utd: float = loop_field(1.0)
+
+
+@dataclass
+class CalQLCoreParams(CQLCoreParams):
     """Calibrated conservative Q learning and reference values."""
 
     use_calql: bool = True
@@ -70,9 +86,15 @@ class CalQLParams(CQLParams):
 
 
 @dataclass
-class WSRLParams(CalQLParams):
+class CalQLParams(CalQLCoreParams, CQLParams):
+    """Offline Cal-QL: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class WSRLParams(CalQLCoreParams, CQLRolloutParams):
     """Calibrated rollout settings, with conservatism disabled online."""
 
+    tau: float = loop_field(CQLCoreParams.tau)
     online_cql_alpha: float = 0.0
     online_use_cql_loss: bool = False
 
@@ -83,3 +105,11 @@ class Off2OnCalQLParams(WSRLParams):
 
     online_cql_alpha: float = 5.0
     online_use_cql_loss: bool = True
+
+
+@dataclass
+class CalQLRolloutRun(OffPolicyRun):
+    """The Cal-QL rollout classes evaluate over a fixed episode count when one is given."""
+
+    # Completed episodes per evaluation; None evaluates for num_eval_steps.
+    num_eval_episodes: Optional[int] = None

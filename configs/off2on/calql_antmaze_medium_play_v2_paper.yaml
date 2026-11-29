@@ -16,9 +16,15 @@ reward_scale: 10.0
 reward_bias: -5.0
 sparse_reward_mc: true
 sparse_negative_reward: -5.0
-hidden_dim: 256
-actor_hidden_layers: 2
-critic_hidden_layers: 4
+net_arch:
+  pi:
+  - 256
+  - 256
+  qf:
+  - 256
+  - 256
+  - 256
+  - 256
 actor_use_layer_norm: false
 critic_use_layer_norm: false
 n_critics: 2

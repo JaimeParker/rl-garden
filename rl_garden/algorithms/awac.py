@@ -38,8 +38,8 @@ from rl_garden.common.training_phase import InitialTrainingPhase
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.utils import polyak_update
 from rl_garden.encoders.config import EncoderConfig
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.awac import AWACParams
+from rl_garden.hyperparameters.awac import AWACCoreParams, AWACParams, Off2OnAWACParams
+from rl_garden.hyperparameters.loop import OfflineRun, OffPolicyRun
 from rl_garden.observations import ObservationContractError, ObsGroups
 from rl_garden.policies.awac_policy import AWACPolicy
 
@@ -50,7 +50,7 @@ class AWACCore:
     def _init_awac_params(
         self,
         *,
-        params: AWACParams,
+        params: AWACCoreParams,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
@@ -331,66 +331,32 @@ class _AWACRolloutTrainingShell(Off2OnReplayMixin, AWACCore, OffPolicyAlgorithm)
        pretraining use :class:`AWAC`.
     """
 
-    params_class = AWACParams
+    params_class = Off2OnAWACParams
 
     def __init__(
         self,
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        learning_starts: int = 4_000,
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        training_freq: int = 64,
-        utd: float = 1.0,
-        bootstrap_at_done: str = "truncated",
         offline_sampling: Literal["with_replace", "without_replace"] = "with_replace",
-        params: Optional[AWACParams] = None,
+        params: Optional[Off2OnAWACParams] = None,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
         image_augmentation_seed: Optional[int] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
+        run: Optional[OffPolicyRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
+            params=params,
+            run=run,
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=params.tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
-            seed=seed,
-            device=device,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
             initial_training_phase=initial_training_phase,
         )
         self._init_awac_params(
@@ -415,52 +381,25 @@ class AWAC(AWACCore, OfflineRLAlgorithm):
     def __init__(
         self,
         env: OfflineEnvSpec,
+        eval_env: Optional[Any] = None,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        offline_sampling: str = "with_replace",
         params: Optional[AWACParams] = None,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
         image_augmentation_seed: Optional[int] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
-        eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
+        run: Optional[OfflineRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
+            params=params,
+            run=run,
             env=env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            gamma=gamma,
-            offline_sampling=offline_sampling,
-            seed=seed,
-            device=device,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
             eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
         )
         self._init_awac_params(
             params=params,

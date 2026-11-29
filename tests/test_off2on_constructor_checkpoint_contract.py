@@ -20,7 +20,7 @@ from rl_garden.algorithms.value_flows import Off2OnValueFlows, _ValueFlowsRollou
 
 
 @pytest.mark.parametrize('cls,parent,extra', [
-    (Off2OnIQL, _IQLRolloutTrainingShell, {'num_eval_episodes'}),
+    (Off2OnIQL, _IQLRolloutTrainingShell, set()),
     (Off2OnAWAC, _AWACRolloutTrainingShell, set()),
     (Off2OnSPOT, _SPOTRolloutTrainingShell, set()),
     (Off2OnFloQ, _FloQRolloutTrainingShell, set()),
@@ -48,6 +48,21 @@ def test_off2on_constructor_contains_every_shell_parameter(cls, parent, extra):
         assert parameter.default is None
     else:
         assert inspect.signature(cls) == inspect.signature(parent)
+
+
+def test_off2on_iql_takes_its_evaluation_episode_count_as_a_run_setting():
+    from rl_garden.hyperparameters.iql import Off2OnIQLRun
+    from rl_garden.hyperparameters.loop import OffPolicyRun
+
+    assert (Off2OnIQL.run_class, _IQLRolloutTrainingShell.run_class) == (Off2OnIQLRun, OffPolicyRun)
+    assert issubclass(Off2OnIQLRun, OffPolicyRun)
+    run_fields = {field.name: field for field in dataclasses.fields(Off2OnIQLRun)}
+    assert run_fields['num_eval_episodes'].default is None
+    assert 'num_eval_episodes' not in {field.name for field in dataclasses.fields(OffPolicyRun)}
+    assert {name: field.default for name, field in run_fields.items() if name != 'num_eval_episodes'} == {
+        field.name: field.default for field in dataclasses.fields(OffPolicyRun)}
+    assert 'num_eval_episodes' not in inspect.signature(Off2OnIQL).parameters
+    assert 'num_eval_episodes' not in vars(Off2OnIQL)
 
 
 @pytest.mark.parametrize('phase', ['online', 'offline', 'off2on'])

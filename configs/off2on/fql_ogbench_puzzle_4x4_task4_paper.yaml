@@ -25,8 +25,11 @@ alpha: 1000.0
 flow_steps: 10
 q_agg: mean
 normalize_q_loss: false
-hidden_dim: 512
-hidden_layers: 4
+net_arch:
+- 512
+- 512
+- 512
+- 512
 n_critics: 2
 actor_use_layer_norm: false
 critic_use_layer_norm: true

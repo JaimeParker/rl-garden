@@ -341,6 +341,15 @@ def _coerce_preset_value(value: Any, expected: Any, path: str) -> Any:
                 f"Preset field {path!r} must be one of {options!r}, got {value!r}."
             )
         return value
+    if origin is dict:
+        if not isinstance(value, Mapping):
+            raise ConfigError(f"Preset field {path!r} must be a mapping.")
+        key_type, value_type = options if options else (Any, Any)
+        return {
+            _coerce_preset_value(key, key_type, f"{path}.<key>"):
+            _coerce_preset_value(item, value_type, f"{path}.{key}")
+            for key, item in value.items()
+        }
     if origin is list:
         if not isinstance(value, list):
             raise ConfigError(f"Preset field {path!r} must be a list.")

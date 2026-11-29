@@ -4,11 +4,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, OffPolicyParams, loop_field
 from rl_garden.hyperparameters.td3_bc import TD3CoreParams
 
 
 @dataclass
-class SPOTParams(TD3CoreParams):
+class SPOTCoreParams(TD3CoreParams):
     """Defaults matching the SPOT learning core."""
 
     # Actor learning rate.
@@ -49,8 +50,18 @@ class SPOTParams(TD3CoreParams):
 
 
 @dataclass
-class Off2OnSPOTParams(SPOTParams):
-    """SPOT rollout-shell hyperparameters."""
+class SPOTParams(SPOTCoreParams, OfflineParams):
+    """Offline SPOT: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class Off2OnSPOTParams(SPOTCoreParams, OffPolicyParams):
+    """Rollout SPOT: explicit differences from the off-policy loop defaults."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(SPOTCoreParams.tau)
+    utd: float = loop_field(1.0)
 
     # Discount applied at the offline-to-online switch.
     online_discount: float = 0.995

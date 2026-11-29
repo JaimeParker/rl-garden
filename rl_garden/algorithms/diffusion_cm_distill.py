@@ -38,8 +38,8 @@ from typing import Any, Optional
 import torch
 import torch.nn.functional as F
 
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.chain_ppo import DiffusionCMDistillOnlineParams
+from rl_garden.hyperparameters.loop import OnPolicyRun
 from rl_garden.algorithms.dppo import DPPO
 from rl_garden.common.checkpoint import load_checkpoint_file
 from rl_garden.common.obs_utils import flatten_leading_dims
@@ -99,14 +99,18 @@ class DiffusionCMDistillOnline(DPPO):
         env: Any,
         *,
         bc_checkpoint: Optional[str] = None,
-        params: DiffusionCMDistillOnlineParams | None = None,
+        params: Optional[DiffusionCMDistillOnlineParams] = None,
+        run: Optional[OnPolicyRun] = None,
         **dppo_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: dppo_kwargs.pop(name) for name in tuple(dppo_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
-        super().__init__(env, bc_checkpoint=bc_checkpoint, params=params, **dppo_kwargs)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
+        super().__init__(env, bc_checkpoint=bc_checkpoint, params=params, run=run, **dppo_kwargs)
         if bc_checkpoint is not None:
             # DPPO.__init__ already loaded this checkpoint's weights into
             # self.policy.actor/actor_ft; RL-100's own teacher/distilled_model/

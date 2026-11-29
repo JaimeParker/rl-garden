@@ -21,6 +21,19 @@ agent rules; this file is a plain orientation reference, not a rules doc.
   guidance), and `supermimic.py` (`SuperMimicCore`/`SuperMimic`, online
   BPTT actor through an explicit-state `StateSpaceWorldModel` with a
   lambda-return critic on the imagined trajectory; `SuperMimicPolicy`).
+- `rl_garden/hyperparameters/` — the hyperparameter and run-setting dataclasses
+  that algorithm constructors and training Args share, importable without
+  `rl_garden.algorithms`. `loop.py` holds the loop schemas (`OffPolicyParams`,
+  `OfflineParams`, `OnPolicyParams`, keyword-only fields; `loop_field`
+  re-declares one of their defaults), the run classes (`OffPolicyRun`,
+  `OfflineRun`, `OnPolicyRun`) and `run_kwargs`. One module per algorithm family
+  holds its Params classes, which inherit a loop schema, and a run-class subclass
+  where a run default differs (e.g. `iql.py`: `IQLCoreParams`, `IQLParams`,
+  `Off2OnIQLParams`, `Off2OnIQLRun`). `shared.py` holds the groups several
+  families share (`OfflineOptimizationArgs`, the actor/critic network groups,
+  `OfflineReplayArgs`, `Off2OnLoopArgs`); `__init__.py` holds `resolve_params`
+  and `params_kwargs`. Rules: "Hyperparameter dataclasses" and "Loop inputs" in
+  [`docs/guides/extending.md`](../../docs/guides/extending.md).
 - `rl_garden/observations/` — the observation composition contract (Layer A):
   `ObservationConfig` ("what is observed" — state/rgb/depth cameras/extra_state
   auxiliary keys, image size, frame stacking), `ObservationSchema`/`Modality`/
@@ -109,7 +122,7 @@ agent rules; this file is a plain orientation reference, not a rules doc.
   console-script mains. Extension contract for algorithms in other packages:
   [`docs/guides/extending.md`](../../docs/guides/extending.md), reference package
   `tests/fixtures/downstream_extension/`.
-  New entrypoints: `online/entrypoints/ncrl.py` (`ncrl`), `online/entrypoints/supermimic.py`
+  World-model entrypoints: `online/entrypoints/ncrl.py` (`ncrl`), `online/entrypoints/supermimic.py`
   (`supermimic`), `offline/entrypoints/pwm.py` (`pwm`) and
   `offline/entrypoints/rssm_pretrain.py` (`rssm_pretrain`); the latter two are bespoke runners.
 - Real-robot code is not in this repository. The downstream repository
@@ -150,9 +163,14 @@ agent rules; this file is a plain orientation reference, not a rules doc.
   opposite direction — rl-garden's own algorithms running as workers under
   RLinf.
 - `tests/` — unit tests and accelerator/backend integration smoke tests.
-- `docs/` — public documentation, split into `guides/` (operational how-to),
-  `design/` (architecture and rationale), and `roadmaps/` (migration-tracking
-  notes).
+- `docs/` — public documentation, a Sphinx site rooted at `docs/index.rst`,
+  split into `start/` (installation, quickstart, concepts), `tutorials/` (the
+  numbered learning path), `algorithms/` (algorithm families and how to
+  choose), `backends/` (environment backend pages), `guides/` (operational
+  how-to), `design/` (architecture and rationale), and `reference/` (CLI,
+  configuration, checkpoint and Python API reference; registry tables are
+  generated into `reference/_generated/`). `_static/` and `_templates/` hold
+  the site's assets and theme templates.
   World-model docs: `guides/{ncrl,supermimic,dm-control-integration}.md`.
 - `3rd_party/` — vendored reference submodules and external clones; read-only,
   do not edit unless explicitly requested. `Cal-QL`, `wsrl`, and

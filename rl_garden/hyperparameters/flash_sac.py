@@ -4,12 +4,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+from rl_garden.hyperparameters.loop import OffPolicyParams, loop_field
+
 
 @dataclass
-class FlashSACParams:
+class FlashSACParams(OffPolicyParams):
     """Constructor defaults for FlashSAC."""
 
-    tau: float = 0.005
+    batch_size: int = loop_field(1024)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(0.005)
+    training_freq: int = loop_field(512)
+    utd: float = loop_field(1.0)
     n_step: int = 3
     actor_hidden_dim: int = 128
     actor_num_blocks: int = 2

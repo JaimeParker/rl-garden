@@ -168,8 +168,7 @@ bypassed it fails.
 
 ### Hyperparameter dataclasses
 
-`AWACCore`, `TD3BCCore`, `IQLCore`, `FQLCore`, `QAMCore`, `QGFCore`,
-`BCQCore`, `PLASCore`, `IDQL` and their concrete classes use a Params dataclass in
+Every registered algorithm class uses a Params dataclass in
 `rl_garden.hyperparameters`, importable without `rl_garden.algorithms`, as
 the single definition of each hyperparameter's name, type, default and
 description. Params subclasses follow the core hierarchy, re-declaring only
@@ -179,23 +178,24 @@ its consumers use.
 
 The FQL family separates its shared `FQLParams` from scalar-critic options
 (`FQLCriticParams`), the distillation coefficient (`FQLDistillationParams`)
-and the published FQL recipe switch (`FQLReferenceParams`, used by `FQL`
-and `Off2OnFQL`). `FACParams` inherits the scalar-critic settings without
-FQL's unused `alpha`; `ValueFlowsParams` inherits the distillation settings without the
-scalar-critic options. Existing compatibility keywords stay
+and the published FQL recipe switch (`FQLReferenceCoreParams`, shared by `FQL`
+and `Off2OnFQL`). `FACCoreParams` inherits the scalar-critic settings without
+FQL's unused `alpha`; `ValueFlowsCoreParams` inherits the distillation settings without the
+scalar-critic options. Compatibility keywords stay
 plain constructor arguments. `horizon_length` remains an action-chunking
 mixin argument. The rollout Args compose orchestration separately so sibling
 actor/critic defaults cannot decide learning settings.
 
 `QAMParams`, `QGFParams`, `BCQParams`, `PLASParams` and `IDQLParams`
-are independent dataclasses. Only QGF, BCQ, PLAS and IDQL inherit the shared
+are separate dataclasses that share no algorithm fields and inherit the offline
+loop base `OfflineParams`. Only QGF, BCQ, PLAS and IDQL inherit the shared
 optimization mixin, whose defaults they use in full. QAM owns its optimization
 fields because its clipping default is `1.0`; its Args compose the offline run
 mixins without the shared optimization defaults. QAM and QGF keep
 `horizon_length` as a plain action-chunking argument. BCQ and PLAS preserve
 explicit architecture conversion in their builders; their leaf Args keep the
 CLI architecture default `(400, 300)` while Params default to `None`.
-IDQL's leaf Args retain its larger CLI critic ensemble. Existing unused CLI
+IDQL's leaf Args retain its larger CLI critic ensemble. Unused CLI
 flags stay in Args and are not exposed as Params fields.
 
 `BCParams`, `FlowBCParams`, `MeanFlowBCParams` and `A2ABCParams` own their
@@ -209,23 +209,15 @@ Params resolution and binding to BC while keeping those loop inputs and the
 injected expert as keywords. Dataset and teacher paths, network factories,
 network kwargs and observation wiring remain constructor keywords.
 DiffusionBC resolves `ema_start_step=None` from dataset size on the live
-attribute; the Params snapshot retains None. A2ABC keeps its legacy
-`activation_fn` CLI mapping when `cnn_activation_fn` is None; any non-None
-`cnn_activation_fn` takes precedence, including the constructor default `relu`.
-The CLI cannot select a None CNN activation because the older flag requires
-a named activation. Direct constructor calls still accept None.
+attribute; the Params snapshot retains None. A2ABC exposes `cnn_activation_fn` directly, including None.
 
 `BPPOParams` and `UniO4Params` share `BPPOCriticParams`, the settings
 consumed by their shared V/Q critic and optimizers. `UniO4OPEParams` extends
 `UniO4Params` with dynamics training and OPE gating. Hidden-dimension settings
-in these classes are active architecture parameters. The legacy actor CLI
-names (`actor_use_layer_norm`, `actor_use_group_norm`, `actor_dropout_rate`)
-remain supported: a canonical `use_layer_norm`, `use_group_norm` or
-`dropout_rate` value takes precedence whenever it is not None, including
-values equal to the Params default. None uses the legacy actor flag.
-The canonical normalization flags take `True`, `False` or `None` values;
-the legacy flags retain their switch syntax. No dropout is selected through
-`actor_dropout_rate=None` with `dropout_rate=None`.
+in these classes are active architecture parameters. Each constructor input has one CLI and preset name: BPPO and UniO4 use
+`use_layer_norm`, `use_group_norm` and `dropout_rate`, and DreamerV3 uses
+`discount_horizon`; width settings use `net_arch` and `flow_hidden_dims`. Retired names are translated only when reading stored run
+configurations; CLI arguments and YAML presets reject them.
 `UniO4OPE._bind_params` calls the base binding method and resolves the live
 dynamics widths and weight-decay sequences to lists before model setup;
 its Params snapshot keeps the input sequences.
@@ -246,13 +238,16 @@ uses that same schema; `RecurrentPPOParams`, `TransformerPPOParams` and
 `DPPOParams` and `FlowPPOParams` add their respective sampling objectives,
 and `DiffusionCMDistillOnlineParams` extends DPPO with consistency updates.
 `PolicyDistillationParams` owns the independent teacher-student objective.
-The on-policy loop arguments (including decision-mask mode and critic step
-selection), teacher/checkpoint inputs, observation routing,
-policy graphs and deprecated architecture aliases remain constructor keywords.
+All of them inherit the on-policy loop schema `OnPolicyParams` (see "Loop
+inputs"). Decision-mask mode and critic step
+selection, teacher/checkpoint inputs, observation routing, policy graphs and
+deprecated architecture aliases remain constructor keywords.
 
-Forwarding children separate parameter overrides from parent operational
-keywords, resolve the child's schema and pass the resolved object to their
-parent. `GAIL._bind_params` and `DiffusionCMDistillOnline._bind_params` call
+Forwarding children (`GAIL`, `DiffusionCMDistillOnline`) pop the names of their
+own schema and of the run class from their keywords, resolve both and pass the
+resolved objects to their parent as `params=` and `run=`; `RecurrentPPO` and
+`TransformerPPO` have no constructor, since `PPO` resolves the schema of the
+class it builds. `GAIL._bind_params` and `DiffusionCMDistillOnline._bind_params` call
 the base binding method and preserve their tuple/list architecture attributes
 before model setup. Resolved architectures and reward horizons remain live
 attributes. Optimizer learning-rate schedules, discriminator state and
@@ -261,21 +256,25 @@ not modify the Params snapshot.
 
 `ppo_common_kwargs` accepts the keyword-only `params_class` argument,
 defaulting to `PPOParams`. The PPO-family builders pass their selected
-algorithm's schema so subclass parameters reach the constructor through the
-same projection. Policy distillation retains its explicit architecture list
+algorithm's schema so subclass parameters, the on-policy loop fields among
+them, reach the constructor through the same projection; the run settings
+come from `run_kwargs(args, OnPolicyRun, checkpoint_dir=...)`. Policy distillation retains its explicit architecture list
 conversion and its leaf Args default `(256, 256)`.
 
 `DreamerV3Params` and `NCRLParams` are siblings under `DreamerCoreParams`:
 NCRL takes its RSSM architecture from its pretrained checkpoint and exposes its
 own optimizers. `RSSMArchitectureParams` shares constructor-owned architecture
 settings between DreamerV3 and RSSMPretrain; `RSSMLossParams` shares their
-world-model loss and sequence settings with NCRL. The existing run-level
-arguments remain constructor keywords.
+world-model loss and sequence settings with NCRL. Loop inputs and run
+settings come from the loop schemas (see "Loop inputs").
 
 `DreamerV3.dreamer_inputs_class` defaults to `None`, selecting the concrete
-`params_class` for resolution and binding. NCRL sets it to `DreamerV3Params`
-and binds its own snapshot before calling the parent. The parent then copies
-its resolved fields without replacing that snapshot. This preserves checkpoint
+`params_class` for resolution and binding. NCRL sets it to `DreamerV3Params`,
+resolves and binds its own snapshot, and hands the parent a `DreamerV3Params`
+object (built from its own values and the pretrained architecture) and its run
+object. The parent then copies its resolved fields without replacing that
+snapshot, and gives the loop base the loop fields as an object of the concrete
+`params_class`. This preserves checkpoint
 architecture and the `actor_ent` → `act_entropy` and `discount` →
 `discount_horizon` translations before model setup. Subclasses extend their
 own Params schema through `params_class`.
@@ -287,8 +286,10 @@ before calling their core parameter helpers with `params=...`; the helpers
 validate inputs and resolve derived attributes. Model-based host classes and
 step mixins retain their loop contracts. PWM reads world-model architecture
 from its checkpoint; those settings are not policy-learning Params fields.
-Mixed precision, replay layout, injected world-model objects and loop-owned
-arguments remain constructor keywords. Live optimizer schedules and return
+Mixed precision, replay layout, injected world-model objects, episode timing
+(`episode_length`, `seed_steps`, `episode_frames`, `action_repeat`), PWM's
+`lr_decay_steps` and SuperMimic's explicit iteration sizes remain constructor
+keywords. Live optimizer schedules and return
 normalizers do not mutate the snapshot.
 
 The online SAC subtree uses `SACParams`, with subclasses for flow actors,
@@ -307,18 +308,21 @@ their own schema, so caller overrides take precedence over child defaults.
 `sac_common_kwargs` accepts a keyword-only `params_class`; each entry passes
 its own schema by name, independently of an injected algorithm class.
 
-`FlashSACParams` independently owns FlashSAC's distributional-critic and
-learning settings. `OfflineSACParams` owns the offline SAC settings and shares
-only the identical optimizer fields with `OfflineOptimizationArgs`.
+`FlashSACParams` owns FlashSAC's distributional-critic settings and the
+off-policy loop inputs under FlashSAC's own defaults. `OfflineSACParams` owns
+the offline SAC settings and the offline loop inputs (`OfflineParams`), and
+shares only the identical optimizer fields with `OfflineOptimizationArgs`.
 `EDACParams` extends it with `eta` and the ten-critic default. EDAC resolves
 its concrete schema and passes the object to OfflineSAC, preserving caller
 overrides. OfflineSAC keeps the input entropy target separate from its live
 resolved target; FlashSAC metadata records the resolved target. Compilation,
-AMP, asymmetric observation wiring and loop settings remain plain keywords.
+AMP and asymmetric observation wiring remain plain keywords.
 
-`CQLParams` owns the shared conservative loss settings; `CalQLParams` adds
-calibration and reference-value settings. `WSRLParams` adds the online objective
-switch, and `Off2OnCalQLParams` retains conservatism online by default.
+`CQLCoreParams` owns the shared conservative loss settings; `CalQLCoreParams`
+adds calibration and reference-value settings. `CQLParams` and `CalQLParams`
+compose them with the offline loop, `CQLRolloutParams` and `WSRLParams` with
+the rollout loop. `WSRLParams` adds the online objective switch, and
+`Off2OnCalQLParams` retains conservatism online by default.
 Constructors resolve their concrete schema; `CQLCore._init_cql_params` binds it
 once. `CalQLCore._init_calql_params` sets the fields needed before parent setup,
 and its `_bind_params` override preserves tuple-valued SARSA widths. CQL setup
@@ -326,14 +330,16 @@ keeps `use_calql=False` until the calibrated constructor restores the requested
 value after parent setup. Stage switches and checkpoint restoration mutate live
 objective values, while the Params snapshot retains constructor inputs.
 `_cql_kwargs` accepts a keyword-only `params_class`; each offline builder names
-its schema. It keeps the forced automatic entropy settings and uses legacy
-width flags only when `net_arch` is `None`. Encoder wiring, compilation,
+its schema. It forwards `net_arch` directly, with entry-specific width defaults declared
+on the leaf Args. Encoder wiring, compilation,
 replay sampling and stage/evaluation orchestration remain plain keywords.
 
-The constructor accepts `params=` and keyword overrides, calls
-`resolve_params(self.params_class, params, overrides)` before `super().__init__`
-so resolved values can reach parents, and keeps its validation. Loop-level,
-operational and observation arguments remain plain keywords. The core calls
+The constructor accepts `params=`, `run=` and keyword overrides, calls
+`self._resolve_inputs(params, run, overrides)` before `super().__init__`
+so resolved values can reach parents, and keeps its validation. Loop-level
+arguments are fields of the loop schema and run settings come from the run
+class (see "Loop inputs"); observation and other operational arguments remain
+plain keywords. The core calls
 `self._bind_params(params)` before resolving derived values such as
 `net_arch`. `self.params` is a snapshot of constructor inputs; values that
 change afterwards remain live instance attributes, and metadata reads those
@@ -352,9 +358,213 @@ and `tests/test_args_builder_drift.py` also guard defaults and builder wiring.
 
 | Seam | Signature | What the base does | Consumers |
 |---|---|---|---|
-| `BaseAlgorithm.params_class` | `Optional[type]` | `None` for algorithms with constructor keywords; opt in with the hyperparameter dataclass | `AWACCore`, `TD3BCCore`, `IQLCore`, `FQLCore`, `QAMCore`, `QGFCore`, `BCQCore`, `PLASCore`, `IDQL`, `BC`, `DAgger`, `FlowBC`, `MeanFlowBC`, `DiffusionBC`, `A2ABC`, `ConsistencyDistillBC`, `BPPO`, `UniO4`, `UniO4OPE`, `HILP`, `OPAL`, `DDPG`, `TD3`, `PPO`, `SequencePPO`, `RecurrentPPO`, `TransformerPPO`, `GAIL`, `ChainPPOCore`, `DPPO`, `FlowPPO`, `DiffusionCMDistillOnline`, `PolicyDistillation`, `TDMPC2`, `TDMPC2Multitask`, `PWM`, `SuperMimic`, `SAC`, `SACDDP`, `SACFlow`, `SequenceSAC`, `RecurrentSAC`, `TransformerSAC`, `RLPD`, `RLPDHybrid`, `ExPLORe`, `SUPE`, `ACRLPD`, `DreamerV3`, `NCRL`, `RSSMPretrain`, `CQLCore`, `CalQLCore`, `CQL`, `CalQL`, `WSRL`, `Off2OnCalQL` and concrete classes (declared on concrete classes) |
+| `BaseAlgorithm.params_class` | `Optional[type]` | `None` on `BaseAlgorithm`; each loop base sets its loop schema, which a subclass inherits or extends; opt in with the hyperparameter dataclass | `AWACCore`, `TD3BCCore`, `IQLCore`, `FQLCore`, `QAMCore`, `QGFCore`, `BCQCore`, `PLASCore`, `IDQL`, `BC`, `DAgger`, `FlowBC`, `MeanFlowBC`, `DiffusionBC`, `A2ABC`, `ConsistencyDistillBC`, `BPPO`, `UniO4`, `UniO4OPE`, `HILP`, `OPAL`, `DDPG`, `TD3`, `PPO`, `SequencePPO`, `RecurrentPPO`, `TransformerPPO`, `GAIL`, `ChainPPOCore`, `DPPO`, `FlowPPO`, `DiffusionCMDistillOnline`, `PolicyDistillation`, `TDMPC2`, `TDMPC2Multitask`, `PWM`, `SuperMimic`, `SAC`, `SACDDP`, `SACFlow`, `SequenceSAC`, `RecurrentSAC`, `TransformerSAC`, `RLPD`, `RLPDHybrid`, `ExPLORe`, `SUPE`, `ACRLPD`, `DreamerV3`, `NCRL`, `RSSMPretrain`, `CQLCore`, `CalQLCore`, `CQL`, `CalQL`, `WSRL`, `Off2OnCalQL` and concrete classes (declared on concrete classes) |
 | `BaseAlgorithm._bind_params` | `(params: Any) -> None` | stores the resolved object as `self.params` and copies each field of `self.params_class` onto the instance; call only with an opted-in Params class; no validation or derived values | `AWACCore`, `TD3BCCore`, `IQLCore`, `FQLCore`, `QAMCore`, `QGFCore`, `BCQCore`, `PLASCore`, `IDQL`, `BC`, `DAgger`, `FlowBC`, `MeanFlowBC`, `DiffusionBC`, `A2ABC`, `ConsistencyDistillBC`, `BPPO`, `UniO4`, `UniO4OPE`, `HILP`, `OPAL`, `DDPG`, `TD3`, `PPO`, `SequencePPO`, `RecurrentPPO`, `TransformerPPO`, `GAIL`, `ChainPPOCore`, `DPPO`, `FlowPPO`, `DiffusionCMDistillOnline`, `PolicyDistillation`, `TDMPC2`, `TDMPC2Multitask`, `PWM`, `SuperMimic`, `SAC`, `SACDDP`, `SACFlow`, `SequenceSAC`, `RecurrentSAC`, `TransformerSAC`, `RLPD`, `RLPDHybrid`, `ExPLORe`, `SUPE`, `ACRLPD`, `DreamerV3`, `NCRL`, `RSSMPretrain`, `FlashSAC`, `OfflineSAC`, `EDAC`, `CQLCore`, `CalQLCore`, `CQL`, `CalQL`, `WSRL`, `Off2OnCalQL` and concrete classes |
 | `BaseAlgorithm._checkpoint_metadata` | `() -> dict[str, Any]` | seed and device, plus each Params field's live instance value when `params_class` is set; unchanged seed/device mapping when it is `None` | `AWACCore`, `TD3BCCore`, `IQLCore`, `FQLCore`, `QAMCore`, `QGFCore`, `BCQCore`, `PLASCore`, `IDQL`, `BC`, `DAgger`, `FlowBC`, `MeanFlowBC`, `DiffusionBC`, `A2ABC`, `ConsistencyDistillBC`, `BPPO`, `UniO4`, `UniO4OPE`, `HILP`, `OPAL`, `DDPG`, `TD3`, `PPO`, `SequencePPO`, `RecurrentPPO`, `TransformerPPO`, `GAIL`, `ChainPPOCore`, `DPPO`, `FlowPPO`, `DiffusionCMDistillOnline`, `PolicyDistillation`, `TDMPC2`, `TDMPC2Multitask`, `PWM`, `SuperMimic`, `SAC`, `SACDDP`, `SACFlow`, `SequenceSAC`, `RecurrentSAC`, `TransformerSAC`, `RLPD`, `RLPDHybrid`, `ExPLORe`, `SUPE`, `ACRLPD`, `DreamerV3`, `NCRL`, `RSSMPretrain`, `FlashSAC`, `OfflineSAC`, `EDAC`, `CQLCore`, `CalQLCore`, `CQL`, `CalQL`, `WSRL`, `Off2OnCalQL` and concrete classes (extend with cooperative `super()`) |
+
+
+### Loop inputs
+
+The three loop bases set a loop schema and a run class as class attributes:
+`OffPolicyAlgorithm` (`params_class = OffPolicyParams`, `run_class =
+OffPolicyRun`), `OfflineRLAlgorithm` (`OfflineParams`, `OfflineRun`) and
+`OnPolicyAlgorithm` (`OnPolicyParams`, `OnPolicyRun`), all in
+`rl_garden.hyperparameters.loop`. The loop schemas own the learning-loop fields
+(off-policy: `buffer_size`, `batch_size`, `gamma`, `tau`, `learning_starts`,
+`training_freq`, `utd`, `bootstrap_at_done`; offline: `buffer_size`,
+`batch_size`, `gamma`, `offline_sampling`; on-policy: `num_steps`, `gamma`,
+`gae_lambda`, `finite_horizon_gae`, `bootstrap_at_done`). The run classes own
+execution settings (`seed`, `device`, `std_log`, `log_freq`, `eval_freq`,
+`num_eval_steps`, `checkpoint_dir`, `checkpoint_freq`,
+`save_final_checkpoint`; `OffPolicyRun` adds `buffer_device` and
+`save_replay_buffer`, `OfflineRun` extends it with `num_eval_episodes`;
+`OnPolicyRun` has no replay settings).
+
+The base constructors are
+`OffPolicyAlgorithm(env, eval_env=None, *, logger=None, initial_training_phase=None, online_episodes_per_iteration=None, stats_window_size=None, params=None, run=None, **overrides)`,
+`OfflineRLAlgorithm(env, *, eval_env=None, logger=None, params=None, run=None, **overrides)`
+and `OnPolicyAlgorithm(env, eval_env=None, *, logger=None, params=None, run=None, **overrides)`.
+Each resolves first with `BaseAlgorithm._resolve_inputs(params, run,
+overrides)` against the class's own `params_class` and `run_class`, so a
+subclass without a constructor of its own takes flat loop and run keywords
+(`Stub(env, buffer_size=32, device="cpu")`), and a subclass that resolved
+already passes its objects through unchanged. When no subclass has bound its
+schema, the base binds it (`_bind_params`): a subclass without a constructor,
+or one that only extends the schema, has `self.params`, every schema field as
+an attribute and complete checkpoint metadata. A subclass that binds itself,
+before or after calling the base, keeps its own binding. The base then binds
+every run setting to a live attribute and derives its loop values: off-policy
+`steps_per_env` (`training_freq // num_envs`) and `grad_steps_per_iteration`
+(`int(training_freq * utd)`), each at least 1, offline
+`num_eval_steps` (`None` means 50) and an integer `num_eval_episodes`,
+on-policy `batch_size` (`num_steps` times the environment count).
+
+A subclass sets `params_class` to a dataclass that inherits its base's loop
+schema and, to change a run default or add a setting, `run_class` to a
+subclass of the base's run class; both schemas may add fields or change
+defaults. Fields must have disjoint names (a constructor rejects a name both
+schemas declare). Unknown flat overrides raise
+`TypeError`; flat overrides take precedence over the corresponding object.
+An entry's Args object passed as `params=` is projected onto `params_class`, so
+it contributes its loop hyperparameters (`buffer_size`, `batch_size`, `utd`,
+...) along with the algorithm's own fields; its run settings are not read and
+are given separately. Loop fields are keyword-only in every schema, so
+positional arguments of a Params class bind the class's own fields; a subclass
+that re-declares a loop default writes `batch_size: int = loop_field(1024)`, never a
+plain assignment. DDPG uses `DDPGRun` for its evaluation cadence. Run settings
+are bound to live attributes, including subclass fields; methods read
+attributes rather than a saved run object. Params snapshots are inputs;
+metadata projects live attributes. A class that fixes or derives a loop value
+does so in visible code between resolution and the parent call (for example
+`params = dataclasses.replace(params, gamma=0.99)`), so the bound attribute and
+the checkpoint metadata hold the fixed or derived value; for a learning input
+the caller's value stays in the `self.params` snapshot.
+
+Builders pass flat projections, `**params_kwargs(args, <the entry's Params
+class>)` and `**run_kwargs(args, <run class>, <forced values>)`, to retain
+inspectable constructor inputs.
+
+AWAC shares algorithm fields through `AWACCoreParams`, with `AWACParams`
+composing the offline loop and `Off2OnAWACParams` composing the rollout loop.
+`offline_sampling` remains a plain replay-mixin input in the rollout shell.
+
+`SACParams` and `FlashSACParams` inherit `OffPolicyParams` and re-declare the
+loop defaults of their constructors; SAC's family runs on `OffPolicyRun`.
+Forwarding SAC children pop the names of their own schemas and of the run class
+before resolving and pass `params=` and `run=` to their parent. Checks a child
+makes on forwarded values read the resolved objects, whatever the construction
+style. Entries whose command-line loop defaults differ from the class defaults
+re-declare them on the leaf Args.
+
+The imitation and skill Params classes inherit `OfflineParams` (`DAggerParams`
+through `BCParams`) and re-declare only the batch size where it is not 256
+(128 for the chunked BC classes and A2ABC, 1024 for HILP) and DAgger's
+`buffer_size` of 1. Some classes fix loop or run inputs themselves, as visible
+code between resolution and the parent call: BC, FlowBC, MeanFlowBC and DAgger
+fix `gamma` at 0.99; DiffusionBC, ConsistencyDistillBC and A2ABC also fix
+`buffer_size`, `offline_sampling`, `buffer_device`, `eval_freq` and
+`save_replay_buffer`; HILP and OPAL fix the same set, and HILP takes `gamma`
+from `discount`, OPAL fixes `gamma` at 0.99. DAgger floors `buffer_size` at the
+environment count. A caller's value for a fixed input is accepted and not used;
+the bound attribute and the checkpoint metadata hold the fixed value. For a
+fixed learning input (`gamma`, `buffer_size`, `offline_sampling`) the caller's
+value stays in the `self.params` snapshot; a fixed run setting is not kept
+anywhere. BPPO, UniO4
+and UniO4OPE share `BPPORun`, which evaluates over ten episodes by default.
+The imitation and skill entries have the schema's loop flags, including those
+of inputs their class fixes or ignores (`--gamma`, and `--buffer-size` and
+`--offline-sampling` where the class fixes or ignores them). None of these
+changes training, and the checkpoint metadata holds the fixed value, except
+that DAgger records the caller's `--buffer-size` (floored at the environment
+count; it sizes a replay buffer DAgger never fills) and `--offline-sampling`.
+
+IQL and SPOT are split like AWAC: `IQLCoreParams` and `SPOTCoreParams` hold the
+algorithm's own fields, `IQLParams` and `SPOTParams` add `OfflineParams`, and
+`Off2OnIQLParams` and `Off2OnSPOTParams` add `OffPolicyParams` and re-declare
+the rollout defaults (`batch_size` 256, `gamma` 0.99, `tau` 0.005, `utd` 1.0);
+each class accepts only its own schema. `TD3CoreParams` stays the shared core
+of TD3-BC, ReBRAC and SPOT; `TD3BCParams` and `ReBRACParams` add
+`OfflineParams`, and `ReBRACParams` keeps its `batch_size` of 1024. `Off2OnIQL`
+runs on `Off2OnIQLRun`, whose `num_eval_episodes` (default `None`) switches its
+evaluation to a fixed episode count; it has no constructor of its own. The
+offline `IQL` keeps `utd` as a plain keyword: it is recorded in the checkpoint
+metadata and offline updates do not read it. SPOT's switch still sets the live
+`gamma` to `online_discount`, and an online-stage checkpoint restores it. The
+`off2on spot` entry has `--bootstrap-at-done` (default `truncated`, the
+class default).
+
+`QAMParams`, `QGFParams`, `BCQParams`, `PLASParams` and `IDQLParams` add
+`OfflineParams` and re-declare none of its defaults; the five classes run on
+`OfflineRun` and force nothing themselves. `QAMCore`, `QGFCore`, `BCQCore` and
+`PLASCore` are mixins that resolve nothing: the concrete class resolves once and
+passes the Params object to the core's `_init_*_params`. `QAM` and `QGF` keep
+`horizon_length` as a plain keyword of `ActionChunkingMixin`; the chunked replay
+buffer reads the live `gamma`. The five classes take the `num_eval_episodes` run
+setting as a constructor keyword (default 100); the offline runner also assigns
+it from the entry's Args after construction.
+
+`OfflineSACParams` (and `EDACParams` through it) adds `OfflineParams`. OfflineSAC
+takes no evaluation environment, so the evaluation run settings it accepts
+(`eval_freq`, `num_eval_steps`, `num_eval_episodes`) have no effect; it
+sets `utd` to 1.0 itself and accepts no `utd` input. The CQL tree is split like
+AWAC: `CQLCoreParams` and `CalQLCoreParams` hold the algorithm's own fields,
+`CQLParams` and `CalQLParams` add `OfflineParams` (for `CQL` and `CalQL`), and
+`CQLRolloutParams` adds `OffPolicyParams` and re-declares the rollout defaults
+(`batch_size` 256, `gamma` 0.99, `tau` 0.005, `utd` 1.0) for the rollout shell;
+`WSRLParams` (the Cal-QL rollout shell and `WSRL`) and `Off2OnCalQLParams`
+build on it. Each class accepts only the schema of its own loop base. The
+offline `CQL` and `CalQL` keep `utd` as a plain keyword: `SACCore.train` reads
+it (critic updates per actor update) although the offline loop has no such
+input. The Cal-QL rollout classes run on `CalQLRolloutRun`, whose
+`num_eval_episodes` (default `None`) switches evaluation to a fixed episode
+count; `WSRL` therefore accepts it as well. `WSRL` serves the offline and the
+off2on `wsrl` entries with one class; each entry keeps its command-line
+defaults on its own Args. The offline `wsrl` entry has `--learning-starts`
+(default 0; offline updates do not read it, the checkpoint records it) and
+`--bootstrap-at-done` (default `truncated`).
+
+The FQL family is split the same way: `FQLReferenceCoreParams`, `FloQCoreParams`,
+`FINOCoreParams`, `FACCoreParams` and `ValueFlowsCoreParams` hold the algorithms'
+own fields; `FQLReferenceParams`, `FloQParams`, `FINOParams`, `FACParams` and
+`ValueFlowsParams` add `OfflineParams` for the offline classes;
+`Off2OnFQLParams`, `Off2OnFloQParams`, `Off2OnFINOParams`, `Off2OnFACParams` and
+`Off2OnValueFlowsParams` add `OffPolicyParams` for the rollout shells and their
+public classes and re-declare the rollout defaults (`batch_size` 256, `gamma`
+0.99, `tau` 0.005, `utd` 1.0; `Off2OnFQL` also `learning_starts` 0 and
+`training_freq` 1). `ACFQLParams` adds `OffPolicyParams` directly: ACFQL has no
+offline class. Each class accepts only the schema of its own loop base.
+`Off2OnFQL` runs on `Off2OnFQLRun` (`eval_freq` 0, `num_eval_episodes` `None`);
+the other rollout classes keep `OffPolicyRun`. The offline classes accept
+`num_eval_episodes` (`OfflineRun`). FAC's `alpha`, ValueFlows' scalar-critic
+options, `actor_use_group_norm`, `offline_sampling` of the rollout classes and
+ACFQL's `horizon_length` stay plain keywords. The six off2on builders take the
+agent's evaluation cadence from `--online-eval-freq` (0 when unset), not from
+`--eval-freq`. The `off2on` `fac`, `fino`, `floq`, `value_flows` and `acfql`
+entries keep the command-line `utd` of 4.0 on their leaf Args and have
+`--bootstrap-at-done` (default `truncated`, the class default).
+
+The model-based Params classes add `OffPolicyParams` (`TDMPC2Params`,
+`DreamerV3Params`, `NCRLParams`, `SuperMimicParams`) or `OfflineParams`
+(`TDMPC2MultitaskParams`, `PWMParams`, `RSSMPretrainParams`) and re-declare the
+loop defaults of their constructors: batch sizes 256 (TD-MPC2), 16 (DreamerV3,
+NCRL), 512 (PWM) and 32 (RSSMPretrain), DreamerV3's `learning_starts` 1024,
+NCRL's `buffer_size` 250000, SuperMimic's `gamma` 0.99. `TDMPC2Params` takes
+`tau` from `TDMPC2CoreParams` as a keyword-only loop field, so `tau` is not
+among its positional parameters (`rho` follows `grad_clip_norm`); the
+multitask schema keeps the core's positional `tau`. NCRL's `learning_starts`
+and SuperMimic's `buffer_size` and `learning_starts` are `Optional[int] = None`
+(None: ten episodes; 1000 rows per environment; `wm_window + 2` steps per
+environment). NCRL, SuperMimic and PWM run on `NCRLRun` (`eval_freq` 5000,
+`num_eval_steps` 500), `SuperMimicRun` (`eval_freq` 0, `num_eval_steps` 1000)
+and `PWMRun` (`num_eval_steps` 1000, `num_eval_episodes` 10). Values these
+classes fix or derive are fixed or derived between resolution and the parent
+call, as for the imitation classes: TD-MPC2 derives `gamma` from the episode
+length and `learning_starts` from `seed_steps`, and fixes `training_freq` and
+`utd` at 1; DreamerV3 and NCRL derive `training_freq` and `utd` from
+`train_ratio`, the batch shape and the environment count and fix `gamma` 0.8
+and `tau` 0.01; SuperMimic sets `batch_size` to `wm_batch_size`, derives the
+update cadence from `replay_ratio` (or its iteration sizes) and the environment
+count, and fixes `tau` 0.01; all four online classes fix `bootstrap_at_done`
+at `truncated`. TDMPC2Multitask fixes `gamma` 0.99, `offline_sampling`, the
+CPU `buffer_device` and its evaluation settings; PWM fixes `offline_sampling`
+and the CPU `buffer_device`; RSSMPretrain fixes `buffer_size` 0 (its model
+setup then sizes the live attribute from the dataset), `gamma`,
+`offline_sampling`, its evaluation settings and `save_replay_buffer`. Every
+learning input a class fixes stays in the `self.params` snapshot with the
+caller's value. Their entries have the schema's loop flags for these fixed or
+derived values and PWM's `--buffer-size`; none of them changes training (PWM's
+`--buffer-size` is replaced by the task's episode count).
+
+On `OnPolicyAlgorithm`, `PPOParams`, `ChainPPOCoreParams` and
+`PolicyDistillationParams` inherit `OnPolicyParams`; `DPPOParams` and `FlowPPOParams` re-declare `gamma` 0.99 and
+`gae_lambda` 0.95. Every class of the family runs on `OnPolicyRun`. Minibatch
+counts and sizes, update epochs, clip ranges, the chain classes' denoising
+settings, GAIL's discriminator and demonstration inputs and the distillation
+teacher are not loop fields; the checks between them and `num_steps` read the
+resolved values. `PolicyDistillation` fixes `gamma` and `gae_lambda` at 1.0,
+`finite_horizon_gae` at False and `bootstrap_at_done` at `truncated` after
+resolution; its checkpoint metadata records these four fixed values, and
+the `policy_distillation` entry has their flags, which change nothing.
 
 ### Constructor ordering
 
@@ -621,7 +831,7 @@ and then one actor step on the full batch. The seams, at this version:
 | `CQLCore.policy_class` (class attribute) / `CQLCore._policy_kwargs(observation_space) -> dict` | `SACPolicy`; `observation_space`, `action_space`, CQL's critic/actor options, `actor_factory` (only when given), then the extractors | `_setup_model` builds `policy_class(**_policy_kwargs(observation_space))` once and moves it to the device (`CQL`, `CalQL`, `WSRL` and their rollout shells); building the keywords builds the extractors, so call it (and `super()`) once; extend with `{**super()._policy_kwargs(observation_space), ...}` |
 | `OfflineSAC.policy_class` (class attribute) / `OfflineSAC._policy_kwargs(observation_space) -> dict` | `SACPolicy`; `observation_space`, `action_space`, `net_arch`, `n_critics`, `critic_subsample_size`, `actor_factory` (only when given), then the extractors | as `CQLCore`'s (`EDAC`) |
 | `actor_factory` (constructor keyword of `SAC`, `OfflineSAC`, `CQL`, `CalQL`, `WSRL` and their off2on shells; class attribute on `SACCore`, `None`) | `fn(features_dim, action_space) -> SACActor` that the default `SACPolicy._build_actor` calls; recorded in the checkpoint as an import path | `SACFlow` and `SequenceSAC` reject it (their policies build their own actor) |
-| `SACPolicy._build_actor(features_dim, action_space, **actor_options) -> nn.Module` | `SquashedGaussianActor` with the policy's Gaussian options, or `actor_factory(features_dim, action_space)` (options not forwarded) | called once, right after the critic and `critic_target` (the RNG position of the old inline build), with the actor's feature width (`actor_feature_dim`'s compressor output when set); a subclass sets its own options as plain attributes before `super().__init__()`. The result is validated (`validate_sac_actor`) and its flags stored as `policy.actor_capabilities` |
+| `SACPolicy._build_actor(features_dim, action_space, **actor_options) -> nn.Module` | `SquashedGaussianActor` with the policy's Gaussian options, or `actor_factory(features_dim, action_space)` (options not forwarded) | called once, right after the critic and `critic_target` (so the modules it creates consume the RNG at that position), with the actor's feature width (`actor_feature_dim`'s compressor output when set); a subclass sets its own options as plain attributes before `super().__init__()`. The result is validated (`validate_sac_actor`) and its flags stored as `policy.actor_capabilities` |
 | `SACCore._check_actor_capabilities(capabilities)` | `ValueError` for `ent_coef="auto"` with `stochastic=False`; `CQLCore` adds `cql_importance_sample=True` with `log_prob_is_density=False`, `ACRLPDCore` `bc_alpha > 0` with `supports_evaluate_log_prob=False` | runs once in `_setup_model` right after the policy is built; extend with `super()._check_actor_capabilities(capabilities)` |
 | `SACCore._target_policy_action(next_action) -> Tensor` | `next_action` unchanged when `target_policy_noise` is 0 (no random numbers), else plus clipped Gaussian noise (`target_noise_clip`), clamped to the action bounds | the next action the critic target reads (TD3's target smoothing) |
 | `SACCore._actor_q_value(critic_features, action) -> Tensor` | the online ensemble reduced by `actor_q_agg` (`"min"`, `"mean"`, `"first"`) | the `(B, 1)` Q-value the actor loss maximizes; `ACRLPD` keeps its reference critic mean and rejects `actor_q_agg != "min"` |

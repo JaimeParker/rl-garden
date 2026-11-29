@@ -18,9 +18,15 @@ reward_scale: 1.0
 # final decays relative to 0.0 in a 3-seed check. Offline and online phases
 # must share the same bias.
 reward_bias: 0.0
-hidden_dim: 512
-actor_hidden_layers: 3
-critic_hidden_layers: 3
+net_arch:
+  pi:
+  - 512
+  - 512
+  - 512
+  qf:
+  - 512
+  - 512
+  - 512
 actor_use_layer_norm: false
 critic_use_layer_norm: true
 n_critics: 2

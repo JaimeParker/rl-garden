@@ -37,6 +37,8 @@ are skipped, not treated as a forced mismatch.
 """
 from __future__ import annotations
 
+import dataclasses
+
 from typing import Any, Optional
 
 import torch
@@ -48,8 +50,8 @@ from rl_garden.algorithms.diffusion_cm_distill import (
     _scalings_for_boundary_conditions,
 )
 from rl_garden.algorithms.offline import OfflineEnvSpec, OfflineRLAlgorithm
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.consistency_distill_bc import ConsistencyDistillBCParams
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.buffers.chunked_dataset import load_h5_dataset_as_chunks
 from rl_garden.common.checkpoint import load_checkpoint_file
 from rl_garden.common.logger import Logger
@@ -105,38 +107,23 @@ class ConsistencyDistillBC(OfflineRLAlgorithm):
         *,
         net_cls: type[nn.Module] = DiffusionMLP,
         net_kwargs: Optional[dict[str, Any]] = None,
-        batch_size: int = 128,
         num_traj: Optional[int] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_final_checkpoint: bool = True,
         params: Optional[ConsistencyDistillBCParams] = None,
+        run: Optional[OfflineRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
+        input_params = params
+        # The dataset is read directly: no replay buffer is filled and nothing is evaluated.
+        params = dataclasses.replace(
+            params, buffer_size=1, gamma=0.99, offline_sampling="with_replace"
+        )
+        run = dataclasses.replace(
+            run, buffer_device="cpu", eval_freq=0, save_replay_buffer=False
+        )
         super().__init__(
-            env=env,
-            buffer_size=1,
-            buffer_device="cpu",
-            batch_size=batch_size,
-            gamma=0.99,
-            offline_sampling="with_replace",
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=0,
-            eval_env=None,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=False,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=None, logger=logger, params=params, run=run
         )
         normalized_obs_space = normalize_observation_space(self.env.single_observation_space)
         if ObservationSchema.from_space(normalized_obs_space).has_images:
@@ -153,6 +140,7 @@ class ConsistencyDistillBC(OfflineRLAlgorithm):
         self.dataset_path = dataset_path
         self.bc_checkpoint = bc_checkpoint
         self._bind_params(params)
+        self.params = input_params
         self.mlp_dims = list(params.mlp_dims) if params.mlp_dims is not None else [512, 512, 512]
         self.net_cls = net_cls
         self.net_kwargs = dict(net_kwargs) if net_kwargs is not None else None

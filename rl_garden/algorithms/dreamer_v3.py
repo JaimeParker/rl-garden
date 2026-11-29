@@ -70,8 +70,9 @@ from rl_garden.common.optim.laprop import LaProp, linear_warmup
 from rl_garden.common.utils import polyak_update
 from rl_garden.encoders.config import EncoderConfig
 from rl_garden.encoders.dreamer_conv import DreamerConvEncoder
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters import params_kwargs, resolve_params
 from rl_garden.hyperparameters.dreamer import DreamerV3Params
+from rl_garden.hyperparameters.loop import OffPolicyParams, OffPolicyRun
 from rl_garden.networks.returns import lambda_return
 from rl_garden.observations import ObsGroups, normalize_observation_space
 from rl_garden.observations.schema import ObservationSchema
@@ -103,10 +104,6 @@ class DreamerV3(ModelBasedAlgorithm):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        batch_size: int = 16,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        learning_starts: int = 1_024,
         compute_dtype: Optional[Literal["float32", "bfloat16"]] = None,
         # Dict-obs (pixel) encoder config -- see class docstring: DreamerV3
         # builds its own DreamerConvEncoder directly from the RSSMSize
@@ -125,23 +122,22 @@ class DreamerV3(ModelBasedAlgorithm):
         # entirely (used by tests/test_dreamer_v3_smoke.py's tiny model);
         # never set by the CLI entrypoint.
         rssm_size: Optional[RSSMSize] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: Optional[DreamerV3Params] = None,
+        run: Optional[OffPolicyRun] = None,
         **overrides: Any,
     ) -> None:
         inputs_class = self.dreamer_inputs_class or self.params_class
-        params = resolve_params(inputs_class, params, overrides)
+        if inputs_class is self.params_class:
+            params, run = self._resolve_inputs(params, run, overrides)
+        else:
+            # A sibling-schema subclass has resolved its own inputs and hands over
+            # this class's schema and its run object.
+            params = resolve_params(inputs_class, params, overrides)
+            run = resolve_params(self.run_class, run, {})
+        batch_size = params.batch_size
         batch_length = params.batch_length
+        learning_starts = params.learning_starts
         train_ratio = params.train_ratio
         size = params.size
 
@@ -176,29 +172,22 @@ class DreamerV3(ModelBasedAlgorithm):
                 f"batch_length, or lower env.num_envs."
             )
 
-        super().__init__(
-            env=env,
-            eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            training_freq=training_freq,
-            utd=utd,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+        input_params = params
+        # The imagination discount comes from discount_horizon, so gamma and tau are
+        # not read; the rollout keeps "truncated" done masks.
+        params = dataclasses.replace(
+            params, gamma=0.8, tau=0.01, training_freq=training_freq, utd=utd,
+            bootstrap_at_done="truncated",
         )
+        # The loop base reads the loop fields from an object of the concrete params_class. A
+        # class with a sibling schema bound its own snapshot before calling this constructor:
+        # that object keeps every field of its (possibly extended) schema.
+        loop_params = (params if inputs_class is self.params_class
+                       else dataclasses.replace(self.params, **params_kwargs(params, OffPolicyParams)))
+        super().__init__(env, eval_env, logger=logger, params=loop_params, run=run)
         if inputs_class is self.params_class:
             self._bind_params(params)
+            self.params = input_params
         else:
             for field in dataclasses.fields(inputs_class):
                 setattr(self, field.name, getattr(params, field.name))

@@ -50,7 +50,7 @@ import torch
 import torch.nn.functional as F
 from gymnasium import spaces
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OnPolicyRun
 from rl_garden.hyperparameters.ppo import GAILParams
 from rl_garden.algorithms.ppo import PPO
 from rl_garden.buffers.replay_buffer import ReplayBuffer
@@ -85,18 +85,22 @@ class GAIL(PPO):
         demo_dataset_backend: str = "d4rl_legacy",
         demo_buffer_size: int = 1_000_000,
         demo_batch_size: int = 1024,
-        params: GAILParams | None = None,
+        params: Optional[GAILParams] = None,
+        run: Optional[OnPolicyRun] = None,
         **ppo_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: ppo_kwargs.pop(name) for name in tuple(ppo_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         self.demo_env_id = demo_env_id
         self.demo_dataset_backend = demo_dataset_backend
         self.demo_buffer_size = demo_buffer_size
         self.demo_batch_size = demo_batch_size
-        super().__init__(env, eval_env, params=params, **ppo_kwargs)
+        super().__init__(env, eval_env, params=params, run=run, **ppo_kwargs)
 
     def _setup_model(self) -> None:
         super()._setup_model()

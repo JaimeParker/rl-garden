@@ -45,32 +45,42 @@ entrypoints to a specific simulator.
 - Keep optional environment and hardware dependencies lazy so core package imports,
   registry discovery, and configuration inspection work without every backend
   installed.
+- Hyperparameters are defined once, in a Params dataclass under
+  `rl_garden/hyperparameters/`; run settings (seed, device, logging, evaluation,
+  checkpointing) live in run classes; real experiment values come from YAML
+  presets under `configs/`.
 
 ## Development Rules
 
-- Inspect existing patterns with `rg` before editing.
-- Maximize reuse via subclassing: override in a subclass rather than editing a
-  shared parent. Add a parent hook only if ≥2 *existing* consumers need
-  genuinely different behavior there (never a hypothetical future one), with a
-  no-op/trivial default for the rest -- otherwise implement it in that one
-  subclass. A consumer is an in-tree subclass or a downstream extension point
-  recorded in the extension contract, `docs/guides/extending.md`: downstream
-  packages extend rl-garden by subclassing and registration, so a hook that the
-  contract names counts, and must be documented there in the same commit.
+- Maximize reuse via subclassing: inspect existing patterns with `rg` first,
+  then override in a subclass rather than editing a shared parent. Add a parent
+  hook only if ≥2 *existing* consumers need genuinely different behavior there
+  (never a hypothetical future one), with a no-op/trivial default for the rest
+  -- otherwise implement it in that one subclass. A consumer is an in-tree
+  subclass or a downstream extension point recorded in the extension contract,
+  `docs/guides/extending.md`: downstream packages extend rl-garden by
+  subclassing and registration, so a hook that the contract names counts, and
+  must be documented there in the same commit.
 - Keep algorithm-specific fields in subclasses. If parent-side variability is
   unavoidable, prefer an overridable class attribute over `hasattr` branches.
 - Keep optimizer ownership explicit for actor, critic, encoder, entropy coefficient,
   and value networks.
 - Add focused tests for changed behavior and relevant edge cases.
-- Code(name classes, functions, and variables) should be self-explanatory.
-- Comment when necessary, but avoid redundant comments.
+- Comments and documentation state what the code does now: no history of a
+  change ("now", "no longer", "gains") and no promise of a later step ("until X
+  is split").
+- A change that makes a statement in `.agents/rules/` or `docs/guides/` false
+  updates that statement in the same commit.
 
 ## Verification
 
 Before finishing code changes:
 
-1. Run the smallest relevant test files first; before submitting, run
-   `scripts/test.sh all` on remote. See
+1. Match the test scope to the change. A small fix runs only the affected test
+   files (`python -m pytest <files>`; `scripts/test.sh` takes a lane, not files).
+   A large change (a refactor across many files, a family migration, code never
+   executed before) gets one `scripts/test.sh all` on remote, and the final tree
+   gets one more before pushing. See
    [`.agents/runbooks/testing.md`](.agents/runbooks/testing.md).
 2. For environment or training changes, run a tiny smoke test where dependencies
    and hardware permit it.

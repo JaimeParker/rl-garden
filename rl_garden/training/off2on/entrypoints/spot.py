@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from rl_garden.common.cli_args import ObservationArgs
 from rl_garden.common.env_args import EnvBackendArgs
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
+from rl_garden.hyperparameters.spot import Off2OnSPOTParams
 from rl_garden.training.off2on.args import SPOTOff2OnTrainingArgs
 from rl_garden.training.off2on.registry import registry
 
@@ -28,6 +30,8 @@ class SPOTOff2OnArgs(SPOTOff2OnTrainingArgs, ObservationArgs, EnvBackendArgs):
     actor_use_layer_norm: bool = False
     critic_use_layer_norm: bool = False
     warmup_steps: int = 0
+    # Off2on family update-to-data ratio (Off2OnLoopArgs); the class default is 1.0.
+    utd: float = 4.0
 
 
 def build_spot(args: SPOTOff2OnArgs, env, eval_env, logger, checkpoint_dir):
@@ -46,16 +50,10 @@ def build_spot(args: SPOTOff2OnArgs, env, eval_env, logger, checkpoint_dir):
 
     agent = construct_agent(
         Off2OnSPOT,
-        **params_kwargs(args, Off2OnSPOT.params_class),
+        **params_kwargs(args, Off2OnSPOTParams),
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
         offline_sampling=args.offline_sampling,
         # CORL's max_online_steps is a gradient-step count (config.online_iterations,
         # incremented once per SPOT.train() call), not an env-step count --
@@ -64,16 +62,7 @@ def build_spot(args: SPOTOff2OnArgs, env, eval_env, logger, checkpoint_dir):
         # read by _current_lambd() when lambd_cool=True.
         max_online_updates=max(1, round(args.num_online_steps * args.utd)),
         initial_training_phase=initial_training_phase_from_args(args),
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
     )
     if args.load_checkpoint is not None:

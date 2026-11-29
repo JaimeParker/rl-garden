@@ -36,17 +36,7 @@ class SACTrainingArgs(SACParams, EnvRunArgs, CheckpointArgs):
     critic_backbone_type: Optional[Literal["mlp", "mlp_resnet"]] = None
 
     total_timesteps: int = 1_000_000
-    buffer_size: int = 1_000_000
     buffer_device: str = "cuda"
-    batch_size: int = 1024
-    learning_starts: int = 4_000
-    training_freq: int = 64
-    utd: float = 0.5
-    gamma: float = 0.8
-    bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
-    hidden_dim: int = 256
-    actor_hidden_layers: int = 3
-    critic_hidden_layers: int = 3
     q_landscape_diagnostics: bool = False
     q_landscape_num_actions: int = 8
     q_landscape_batch_size: int = 64
@@ -95,8 +85,6 @@ class SACFlowTrainingArgs(SACFlowParams, SACTrainingArgs):
     """SACFlow -- flow-matching actor. State observations (use
     ``VisionSACFlowTrainingArgs`` for Dict/RGBD)."""
 
-    flow_hidden_dim: int = 256
-    flow_hidden_layers: int = 3
 
 
 @dataclass
@@ -147,9 +135,6 @@ class DreamerV3TrainingArgs(DreamerV3Params, EnvRunArgs, CheckpointArgs, Observa
     module docstring); ``size12M`` preset default."""
 
     total_timesteps: int = 1_000_000
-    horizon: float = 333.0
-    # None means use --horizon.
-    discount_horizon: Optional[float] = None
     batch_size: int = 16
     buffer_size: int = 1_000_000
     buffer_device: str = "cuda"
@@ -247,13 +232,6 @@ class SuperMimicTrainingArgs(SuperMimicParams, EnvRunArgs, CheckpointArgs, Obser
 @dataclass
 class PPOTrainingArgs(PPOParams, EnvRunArgs, CheckpointArgs, PolicyModuleArgs):
     total_timesteps: int = 10_000_000
-    num_steps: int = 50
-    gamma: float = 0.8
-    gae_lambda: float = 0.9
-    finite_horizon_gae: bool = False
-    # Episode ends whose GAE target bootstraps from final_observation:
-    # "truncated" (truncations only; terminations bootstrap 0), "always", "never".
-    bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
 
     detach_encoder_on_actor: Optional[bool] = None
     # Decision-mask rollout mode and critic step selection.
@@ -308,13 +286,6 @@ class DPPOTrainingArgs(DPPOParams, EnvRunArgs, CheckpointArgs):
 
     total_timesteps: int = 3_000_000
     bc_checkpoint: str = ""
-    num_steps: int = 50
-    gamma: float = 0.99
-    gae_lambda: float = 0.95
-    finite_horizon_gae: bool = False
-    # Episode ends whose GAE target bootstraps from final_observation:
-    # "truncated" (truncations only; terminations bootstrap 0), "always", "never".
-    bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
 
     # Evaluate every this many updates (0 disables).
     eval_freq: int = 25
@@ -334,13 +305,6 @@ class FlowPPOTrainingArgs(FlowPPOParams, EnvRunArgs, CheckpointArgs):
     docstring)."""
 
     total_timesteps: int = 3_000_000
-    num_steps: int = 50
-    gamma: float = 0.99
-    gae_lambda: float = 0.95
-    finite_horizon_gae: bool = False
-    # Episode ends whose GAE target bootstraps from final_observation:
-    # "truncated" (truncations only; terminations bootstrap 0), "always", "never".
-    bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
 
     # Evaluate every this many updates (0 disables).
     eval_freq: int = 25
@@ -374,11 +338,7 @@ class FlashSACTrainingArgs(FlashSACParams, EnvRunArgs, CheckpointArgs):
     render_mode: str = "rgb_array"
     buffer_size: int = 10_000_000
     buffer_device: str = "cuda"
-    learning_starts: int = 4_000
     batch_size: int = 2048
-    gamma: float = 0.99
-    training_freq: int = 512
-    utd: float = 1.0
     total_timesteps: int = 10_000_000
     asymmetric_obs_dim: int = 0
     use_compile: bool = False
@@ -403,7 +363,6 @@ class DAggerTrainingArgs(DAggerParams, EnvRunArgs, CheckpointArgs):
     beta_rounds: int = 15
     rollout_steps_per_round: int = 1_000
     gradient_steps_per_round: int = 100
-    batch_size: int = 256
 
 
 @dataclass
@@ -425,7 +384,6 @@ class PolicyDistillationTrainingArgs(PolicyDistillationParams, EnvRunArgs, Check
     teacher_obs_keys: list[str] = field(default_factory=list)
     student_obs_keys: list[str] = field(default_factory=list)
     teacher_net_arch: tuple[int, ...] = (256, 256, 256)
-    num_steps: int = 50
 
 
 def sac_initial_training_phase_from_args(

@@ -35,7 +35,7 @@ RUN = {
     "env_id": "rlg-entrypoint-build-halfcheetah-pendulum-v0",
     "training_freq": "4", "utd": "0.5", "num_steps": "8", "learning_starts": "0",
     "eval_freq": "0", "online_replay_mode": "append",
-    "vae_iterations": "2", "bc_pretrain_steps": "2", "hidden_layers": "2", "num_samples": "2",
+    "vae_iterations": "2", "bc_pretrain_steps": "2", "num_samples": "2",
     "num_offline_steps": "2", "num_online_steps": "16",
 }
 

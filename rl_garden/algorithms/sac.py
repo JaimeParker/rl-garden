@@ -18,7 +18,7 @@ import torch
 import torch.nn.functional as F
 from gymnasium import spaces
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import SACParams
 from rl_garden.algorithms.observation_encoders import EncoderSharing
 from rl_garden.algorithms.off_policy import OffPolicyAlgorithm
@@ -75,14 +75,6 @@ class SAC(SACCore, OffPolicyAlgorithm):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        learning_starts: int = 4_000,
-        batch_size: int = 1024,
-        gamma: float = 0.8,
-        training_freq: int = 64,
-        utd: float = 0.5,
-        bootstrap_at_done: str = "truncated",
         q_landscape_diagnostics: bool = False,
         q_landscape_num_actions: int = 8,
         q_landscape_batch_size: int = 64,
@@ -98,27 +90,17 @@ class SAC(SACCore, OffPolicyAlgorithm):
         encoder_sharing: Optional[EncoderSharing] = None,
         image_augmentation_seed: Optional[int] = None,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         mmap_dir: Optional[str | Path] = None,
         mmap_mode: Literal["create", "open"] = "create",
         initial_training_phase: Optional[InitialTrainingPhase] = None,
         actor_factory: Optional[SACActorFactory] = None,
-        params: SACParams | None = None,
+        params: Optional[SACParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         nstep = params.nstep
-        tau = params.tau
         q_lr = params.q_lr
         alpha_lr = params.alpha_lr
         grad_clip_norm = params.grad_clip_norm
@@ -129,7 +111,7 @@ class SAC(SACCore, OffPolicyAlgorithm):
         target_policy_noise = params.target_policy_noise
         target_noise_clip = params.target_noise_clip
         actor_q_agg = params.actor_q_agg
-        if mmap_dir is not None and save_replay_buffer:
+        if mmap_dir is not None and run.save_replay_buffer:
             raise ValueError(
                 "mmap replay buffers cannot be embedded in replay checkpoints; "
                 "set save_replay_buffer=False"
@@ -137,26 +119,9 @@ class SAC(SACCore, OffPolicyAlgorithm):
         super().__init__(
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
-            seed=seed,
-            device=device,
+            params=params,
+            run=run,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
             initial_training_phase=initial_training_phase,
         )
         self._bind_params(params)
@@ -495,6 +460,9 @@ class SAC(SACCore, OffPolicyAlgorithm):
             if isinstance(net_arch, dict):
                 if "pi" not in net_arch or "qf" not in net_arch:
                     raise ValueError("net_arch dict must contain both 'pi' and 'qf' keys.")
+                unknown = sorted(set(net_arch) - {"pi", "qf"})
+                if unknown:
+                    raise ValueError(f"net_arch dict takes only 'pi' and 'qf', got {unknown}.")
                 return {
                     "pi": list(net_arch["pi"]),
                     "qf": list(net_arch["qf"]),

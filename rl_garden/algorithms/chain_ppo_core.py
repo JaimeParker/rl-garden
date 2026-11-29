@@ -49,8 +49,8 @@ from typing import Any, ClassVar, Literal, Optional
 
 import torch
 
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.chain_ppo import ChainPPOCoreParams
+from rl_garden.hyperparameters.loop import OnPolicyRun
 from rl_garden.algorithms.observation_encoders import EncoderSharing
 from rl_garden.algorithms.on_policy import OnPolicyAlgorithm
 from rl_garden.algorithms.ppo_terms import (
@@ -63,6 +63,7 @@ from rl_garden.algorithms.ppo_terms import (
 )
 from rl_garden.buffers.diffusion_chain_buffer import DiffusionChainBuffer
 from rl_garden.buffers.rollout_buffer import RolloutBuffer
+from rl_garden.common.logger import Logger
 from rl_garden.common.obs_utils import flatten_leading_dims, index_obs
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.types import Obs
@@ -129,16 +130,15 @@ class ChainPPOCore(OnPolicyAlgorithm):
         obs_groups: Optional[ObsGroups],
         critic_encoder_config: Optional[EncoderConfig],
         encoder_sharing: Optional[EncoderSharing],
-        params: ChainPPOCoreParams | None = None,
-        **on_policy_kwargs: Any,
+        eval_env: Optional[Any] = None,
+        logger: Optional[Logger] = None,
+        params: Optional[ChainPPOCoreParams] = None,
+        run: Optional[OnPolicyRun] = None,
+        **overrides: Any,
     ) -> None:
-        """``on_policy_kwargs`` go to ``OnPolicyAlgorithm``. Does not call
-        ``_setup_model``: a subclass sets its own fields first, then calls
-        it."""
-        parameter_names = self.params_class.__dataclass_fields__
-        overrides = {name: on_policy_kwargs.pop(name) for name in tuple(on_policy_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+        """Does not call ``_setup_model``: a subclass sets its own fields
+        first, then calls it."""
+        params, run = self._resolve_inputs(params, run, overrides)
         actor_mlp_dims = params.actor_mlp_dims
         critic_mlp_dims = params.critic_mlp_dims
         grad_clip_norm = params.grad_clip_norm
@@ -149,7 +149,7 @@ class ChainPPOCore(OnPolicyAlgorithm):
         self.obs_groups = obs_groups
         self.critic_encoder_config = critic_encoder_config
         self.encoder_sharing = encoder_sharing
-        super().__init__(env=env, **on_policy_kwargs)
+        super().__init__(env=env, eval_env=eval_env, logger=logger, params=params, run=run)
         if grad_clip_norm is not None and grad_clip_norm <= 0:
             raise ValueError(f"grad_clip_norm must be positive or None, got {grad_clip_norm}.")
         if self.advantage_normalization not in ("minibatch", "rollout"):

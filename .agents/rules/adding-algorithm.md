@@ -15,7 +15,8 @@ rl_garden/training/<phase>/entrypoints/my_algo.py ← CLI wiring, env/dataset co
 
 The training file is auto-discovered by the phase registry (`discover()` imports
 every non-`_`-prefixed module in the `entrypoints` package); no other file needs to change to
-get a working `--algorithm my_algo` CLI, beyond the checklist in part 6.
+get a working `--algorithm my_algo` CLI, beyond the files in "Checklist — files a
+new algorithm touches" below.
 
 | Phase | Runner | Registry package | Example file |
 |---|---|---|---|
@@ -30,9 +31,9 @@ Algorithm families, by base class:
 | Online RL (rollout + replay/buffer) | `OffPolicyAlgorithm` / `OnPolicyAlgorithm` | SAC, PPO, TD3 |
 | Model-based online RL (world model + planner/policy) | `ModelBasedAlgorithm(OffPolicyAlgorithm)` | TD-MPC2, DreamerV3, NCRL (`NCRL(DreamerV3)`), SuperMimic |
 | Model-based offline RL (dataset-driven world model) | `OfflineModelBasedAlgorithm(OfflineRLAlgorithm)` | TD-MPC2 multitask, PWM, RSSMPretrain |
-| Offline RL with a replay buffer | `OfflineRLAlgorithm` (+ `run_offline`) | IQL, CQL, AWAC |
+| Offline RL with a replay buffer | `OfflineRLAlgorithm` (+ `run_offline`) | IQL, CQL, AWAC, BC, FlowBC |
 | Off2on (offline pretrain, then online) | `<Algo>Core` / `<Algo>(Core, OfflineRLAlgorithm)` / `_<Algo>RolloutTrainingShell(Off2OnReplayMixin, Core, OffPolicyAlgorithm)` / `Off2On<Algo>(Shell)` | IQL, AWAC (canonical) |
-| Chunked-dataset imitation (no replay buffer) | `OfflineRLAlgorithm`, own `train()` | BC, DiffusionBC, FlowBC, DAgger |
+| Chunked-dataset imitation (no replay buffer) | `OfflineRLAlgorithm`, own `train()` | DiffusionBC, ConsistencyDistillBC, A2ABC |
 
 There is no `rl_garden/algorithms/components/` package; do not invent one.
 
@@ -65,14 +66,58 @@ themselves.
 
 ### 2. Minimal off-policy skeleton
 
+The hyperparameters are the fields of one Params dataclass under
+`rl_garden/hyperparameters/`, importable without `rl_garden.algorithms`; it
+inherits the loop schema of its base (`OffPolicyParams`, `OfflineParams` or
+`OnPolicyParams`), whose loop fields (`gamma`, `batch_size`, `buffer_size`,
+`utd`, ...) are keyword-only. Run settings (seed, device, logging, evaluation
+cadence, checkpointing) come from the base's run class (`OffPolicyRun`,
+`OfflineRun`, `OnPolicyRun` in `rl_garden/hyperparameters/loop.py`). The rules
+for both schemas are the contract, "Hyperparameter dataclasses" and "Loop
+inputs" in [`docs/guides/extending.md`](../../docs/guides/extending.md).
+
+```python
+# rl_garden/hyperparameters/my_algo.py
+from dataclasses import dataclass
+
+from rl_garden.hyperparameters.loop import OffPolicyParams, loop_field
+
+
+@dataclass
+class MyAlgoParams(OffPolicyParams):
+    """MyAlgo learning settings; the other loop fields keep the OffPolicyParams defaults."""
+
+    batch_size: int = loop_field(256)  # a loop default MyAlgo changes: loop_field, never a plain default
+    my_lr: float = 3e-4
+```
+
 ```python
 # rl_garden/algorithms/my_algo.py
+from typing import Any, Optional
+
 from rl_garden.algorithms.off_policy import OffPolicyAlgorithm
+from rl_garden.common.logger import Logger
+from rl_garden.hyperparameters.loop import OffPolicyRun
+from rl_garden.hyperparameters.my_algo import MyAlgoParams
 
 class MyAlgo(OffPolicyAlgorithm):
-    def __init__(self, env, eval_env=None, *, my_lr: float = 3e-4, **kwargs):
-        super().__init__(env, eval_env, **kwargs)
-        self.my_lr = my_lr
+    params_class = MyAlgoParams  # run_class stays OffPolicyRun
+
+    def __init__(
+        self,
+        env: Any,
+        eval_env: Optional[Any] = None,
+        *,
+        logger: Optional[Logger] = None,
+        params: Optional[MyAlgoParams] = None,
+        run: Optional[OffPolicyRun] = None,
+        **overrides: Any,
+    ) -> None:
+        params, run = self._resolve_inputs(params, run, overrides)
+        # Validate inputs here, reading params.* / run.*.
+        super().__init__(env, eval_env, logger=logger, params=params, run=run)
+        # The base bound every MyAlgoParams field and run setting as an attribute
+        # (self.my_lr, self.batch_size, self.eval_freq, ...).
         self._setup_model()
 
     def _setup_model(self) -> None:
@@ -91,32 +136,67 @@ class MyAlgo(OffPolicyAlgorithm):
 
 ### 3. Minimal chunked-dataset imitation skeleton
 
-For the no-replay-buffer imitation family (`BC`, `DiffusionBC`, `FlowBC`,
-`MeanFlowBC`, `A2ABC`, `ConsistencyDistillBC`, `DAgger`):
-same class shape as `MyAlgo` above (`__init__` → `_setup_model()` → `train()`,
-`_optimizer_names()`), but on `OfflineRLAlgorithm` with an `OfflineEnvSpec`
-(exposes only `single_observation_space`/`single_action_space`/`num_envs`, built
+For the no-replay-buffer imitation family (`DiffusionBC`, `A2ABC`,
+`ConsistencyDistillBC`; `BC`, `FlowBC` and `MeanFlowBC` fill a replay buffer
+and use the generic offline runner):
+same class shape as `MyAlgo` above (Params class, `__init__` → `_setup_model()`
+→ `train()`, `_optimizer_names()`), but on `OfflineRLAlgorithm` with an
+`OfflineEnvSpec` (exposes only `single_observation_space`/`single_action_space`/`num_envs`, built
 from dataset-inferred spaces via
 `infer_specs_from_h5`/`infer_box_specs_from_h5`), and the dataset loads once
-into dense tensors instead of a `replay_buffer`:
+into dense tensors instead of a `replay_buffer`. Inputs that are not
+hyperparameters, such as the dataset path, stay plain constructor arguments:
+
+```python
+# rl_garden/hyperparameters/my_bc.py
+from dataclasses import dataclass
+
+from rl_garden.hyperparameters.loop import OfflineParams, loop_field
+
+
+@dataclass
+class MyBCParams(OfflineParams):
+    batch_size: int = loop_field(128)
+    actor_lr: float = 3e-4
+    horizon_steps: int = 4
+    cond_steps: int = 1
+```
 
 ```python
 # rl_garden/algorithms/my_bc.py
+from typing import Any, Optional
+
+import torch
+
 from rl_garden.algorithms.offline import OfflineEnvSpec, OfflineRLAlgorithm
 from rl_garden.buffers.chunked_dataset import load_h5_dataset_as_chunks
+from rl_garden.common.logger import Logger
+from rl_garden.hyperparameters.loop import OfflineRun
+from rl_garden.hyperparameters.my_bc import MyBCParams
 
 class MyBC(OfflineRLAlgorithm):
-    _compatible_checkpoint_algorithms = ("MyBC",)
+    params_class = MyBCParams
 
-    def __init__(self, env: OfflineEnvSpec, dataset_path: str, *, batch_size: int = 128, **kwargs):
-        super().__init__(env=env, batch_size=batch_size, eval_env=None, **kwargs)
+    def __init__(
+        self,
+        env: OfflineEnvSpec,
+        dataset_path: str,
+        *,
+        logger: Optional[Logger] = None,
+        params: Optional[MyBCParams] = None,
+        run: Optional[OfflineRun] = None,
+        **overrides: Any,
+    ) -> None:
+        params, run = self._resolve_inputs(params, run, overrides)
+        super().__init__(env=env, eval_env=None, logger=logger, params=params, run=run)
         self.dataset_path = dataset_path
         self._setup_model()
         self._load_dataset()  # sets self._obs_history, self._action_chunks, self._dataset_size
 
     def _load_dataset(self) -> None:
         self._obs_history, self._action_chunks = load_h5_dataset_as_chunks(
-            self.dataset_path, horizon_steps=4, cond_steps=1, device=self.device,
+            self.dataset_path, horizon_steps=self.horizon_steps,
+            cond_steps=self.cond_steps, device=self.device,
         )
         self._dataset_size = self._action_chunks.shape[0]
 
@@ -125,6 +205,12 @@ class MyBC(OfflineRLAlgorithm):
         ...  # index self._obs_history/self._action_chunks with idx
         return {"train/loss": loss.item()}
 ```
+
+A class that fixes a loop or run input it does not use replaces it in visible
+code between `_resolve_inputs` and the parent call, as `DiffusionBC` does
+(`dataclasses.replace(run, buffer_device="cpu", eval_freq=0,
+save_replay_buffer=False)`); the "Loop inputs" section of the contract says
+what the bound attribute, the metadata and `self.params` then hold.
 
 ### 4. Checkpoint hooks
 
@@ -248,8 +334,8 @@ The following policy classes do not follow the contract above:
 - `MultitaskTDMPC2Policy` — no observation/action space or rollout
   `actor_extractor` role to declare (multitask training never touches a live
   env; see `rl_garden/policies/tdmpc2_multitask_policy.py`'s docstring).
-  `TDMPC2Policy` (single-task) is now **in** contract (below) and no longer
-  belongs on this list.
+  `TDMPC2Policy` (single-task) follows the contract: it passes its world model
+  as `actor_extractor` (see "Model-based algorithms" below).
 - `PWMPolicy` — plain `nn.Module` (actor + `V(z)` critic ensemble + return
   normalizer) over frozen world-model latents: no observation space,
   `actor_extractor` or `encoder_sharing` (no observation encoder is trained);
@@ -309,7 +395,7 @@ hosts of the same base; `NCRL(DreamerV3)` (`rl_garden/algorithms/ncrl.py`) is an
 online subclass of `DreamerV3`; `SuperMimic(SuperMimicCore, ModelBasedAlgorithm)`
 (`rl_garden/algorithms/supermimic.py`) is an online host over an explicit-state world
 model. Registered names: `pwm` and `rssm_pretrain` (offline, bespoke runners,
-`training/offline/{pwm,rssm_pretrain}.py`), `ncrl` (online,
+`training/offline/entrypoints/{pwm,rssm_pretrain}.py`), `ncrl` (online,
 `training/online/entrypoints/ncrl.py`) and `supermimic` (online,
 `training/online/entrypoints/supermimic.py`). See `docs/guides/ncrl.md` and
 `docs/guides/supermimic.md`.
@@ -434,28 +520,38 @@ Add one line to `rl_garden/algorithms/__init__.py` (flat eager import list +
 
 ## Part B — Online training registration (`rl_garden/training/online/`)
 
-Create `rl_garden/training/online/entrypoints/my_algo.py`. Functions are defined first;
-imports plus the `Args` dataclass and `registry.register(...)` go at the
+Create `rl_garden/training/online/entrypoints/my_algo.py`. The hyperparameter
+imports go at the top (`rl_garden.hyperparameters` does not import
+`rl_garden.algorithms`, which stays a lazy import inside the functions;
+`tests/test_hyperparameter_contract.py` checks this); functions come next; the
+remaining imports, the `Args` dataclass and `registry.register(...)` go at the
 **bottom** of the file, in that order — see `online/entrypoints/sac.py`. Ruff has E402
 disabled repo-wide, so no `# noqa: E402` comments are needed there.
 
 ```python
+from __future__ import annotations
+
+from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
+from rl_garden.hyperparameters.my_algo import MyAlgoParams
+
 # MUST go through construct_agent, not MyAlgo(...) directly -- it records the
 # constructor call for --print-config/--dry-run; materialize_config raises if
 # no build was recorded, on every run.
 def build_my_algo(args, env, eval_env, logger, checkpoint_dir):
     from rl_garden.algorithms.my_algo import MyAlgo
-    from rl_garden.common.cli_args import resolve_critic_encoder_config
+    from rl_garden.common.cli_args import resolve_critic_encoder_config, resolve_obs_groups_config
     from rl_garden.training.inspection import construct_agent
 
     agent = construct_agent(
-        MyAlgo, env=env, eval_env=eval_env, my_lr=args.my_lr, seed=args.seed,
+        MyAlgo,
+        **params_kwargs(args, MyAlgoParams),  # every hyperparameter, loop fields included
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),  # run settings Args has
+        env=env, eval_env=eval_env, logger=logger,
         encoder_config=args.encoder if args.obs.is_visual else None,
-        obs_groups=args.obs_groups, critic_encoder_config=resolve_critic_encoder_config(args),
-        encoder_sharing=args.encoder_sharing,
-        logger=logger, checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq, save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint, ...
+        obs_groups=resolve_obs_groups_config(args),
+        critic_encoder_config=resolve_critic_encoder_config(args),
+        encoder_sharing=args.encoder_sharing, ...
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=args.load_replay_buffer)
@@ -505,31 +601,40 @@ reusing another algorithm's `Args` dataclass fails at import time, so give
 
 ### `MyAlgoTrainingArgs` in `args.py`
 
-New algorithms define their hyperparameters once, in a Params dataclass under
-`rl_garden/hyperparameters/` (see "Hyperparameter dataclasses" in
-`docs/guides/extending.md`): the Args class inherits it, the constructor takes
-`params=` plus keyword overrides, the builder passes
-`params_kwargs(args, cls.params_class)`, and the family gets a row in
-`tests/test_hyperparameter_contract.py`. Algorithms not yet moved to that
-pattern still declare hyperparameters in the phase `args.py` and in their
-constructor signature, as described below; do not copy that style into a new
-algorithm.
+Hyperparameters are declared once, in `MyAlgoParams`; the Args class inherits
+it (Params class first) and adds only run settings and CLI-only fields, and
+`tests/test_hyperparameter_contract.py` checks that every registered entry's
+Args inherits its algorithm's `params_class`:
 
-Hyperparameters belong in `rl_garden/training/online/args.py`, not inline in
-the run file (unless the algorithm is a one-off). Any algorithm that accepts
-observations mixes in `ObservationArgs` (`rl_garden/common/cli_args.py`,
-adds `obs`/`encoder`/`obs_groups`/`critic_encoder`/`encoder_sharing`):
-`MyAlgoTrainingArgs(EnvRunArgs, CheckpointArgs)` for the algorithm's own
-hyperparameters, `VisionMyAlgoTrainingArgs(MyAlgoTrainingArgs,
-ObservationArgs)` adding the observation surface (see `VisionSACTrainingArgs`
-for the reference). `obs` defaults to state-only, so this one class now
-serves both state and visual runs -- unlike the old `VisionArgs`, mixing it
-in no longer changes the observation default. Keep the two-layer split only
-when the algorithm genuinely needs a different resource budget under either
-class regardless of obs choice (e.g. `VisionSACTrainingArgs` overriding
-`buffer_size`/`batch_size`/`utd`); otherwise mix `ObservationArgs` straight
-into the one `MyAlgoTrainingArgs`. Final composition:
-`MyAlgoArgs(VisionMyAlgoTrainingArgs, EnvBackendArgs)`.
+- `MyAlgoTrainingArgs(MyAlgoParams, EnvRunArgs, CheckpointArgs)` in
+  `rl_garden/training/online/args.py` (see `SACTrainingArgs`). `EnvRunArgs`
+  (through `LoggingArgs`) and `CheckpointArgs` carry the run settings
+  `run_kwargs` reads (`seed`, `log_freq`, `eval_freq`, `num_eval_steps`,
+  `std_log`, `checkpoint_dir`, `checkpoint_freq`, `save_replay_buffer`,
+  `save_final_checkpoint`); an off-policy entry declares `buffer_device`
+  itself, and a run field Args does not have (`device`) keeps the run class
+  default. CLI-only fields (`total_timesteps`, diagnostics switches) go here too.
+- A hyperparameter is re-declared on Args only where the entry's command-line
+  default differs from the Params default, on the entry's leaf Args (e.g.
+  `SACArgs` re-declares `buffer_size`/`batch_size`/`utd`);
+  `tests/test_args_default_shadowing.py` and `tests/test_args_builder_drift.py`
+  guard defaults and builder wiring.
+- Any algorithm that accepts observations mixes in `ObservationArgs`
+  (`rl_garden/common/cli_args.py`, adds
+  `obs`/`encoder`/`obs_groups`/`critic_encoder`/`encoder_sharing`). `obs`
+  defaults to state-only, so one class serves state and visual runs; add a
+  `VisionMyAlgoTrainingArgs(MyAlgoTrainingArgs, ObservationArgs)` layer only
+  when the algorithm needs a different resource budget for it (e.g.
+  `VisionSACTrainingArgs` overriding `buffer_size`/`batch_size`/`utd`);
+  otherwise mix `ObservationArgs` straight into `MyAlgoTrainingArgs`. Final
+  composition: `MyAlgoArgs(VisionMyAlgoTrainingArgs, EnvBackendArgs)`.
+- An algorithm with a single entry may compose its Args in the run module
+  instead: `DrQv2Args(DDPGParams, EnvRunArgs, CheckpointArgs, ObservationArgs,
+  EnvBackendArgs)` in `online/entrypoints/drqv2.py`.
+
+A run default the algorithm changes goes in a run-class subclass
+(`DDPGRun(OffPolicyRun)` with `eval_freq: int = 10_000`), set as the class's
+`run_class` and passed to `run_kwargs` by the builder.
 
 ---
 
@@ -543,27 +648,39 @@ chunked-dataset imitation family).
 Imports and the `Args` dataclass go at the **top** of the file, functions after,
 `registry.register(...)` last.
 
+Here `MyAlgoParams` inherits `OfflineParams`, and `MyAlgoOfflineArgs(MyAlgoParams)`
+in `offline/args.py` holds only the entry-wide command-line defaults that differ
+(see `OfflineAWACArgs`).
+
 ```python
 # rl_garden/training/offline/entrypoints/my_algo.py
 from dataclasses import dataclass
 
+from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
+from rl_garden.hyperparameters.my_algo import MyAlgoParams
 from rl_garden.training.offline.args import MyAlgoOfflineArgs, OfflineCommonArgs
 from rl_garden.training.offline.registry import registry
 
 @dataclass
-class MyAlgoArgs(OfflineCommonArgs, MyAlgoOfflineArgs):
+class MyAlgoArgs(MyAlgoOfflineArgs, OfflineCommonArgs):
     """MyAlgo offline pretraining."""
 
 def build_my_algo(args, env_spec, logger, eval_env=None):
     from rl_garden.algorithms import MyAlgo
-    from rl_garden.common.cli_args import resolve_critic_encoder_config
+    from rl_garden.common.cli_args import resolve_critic_encoder_config, resolve_obs_groups_config
     from rl_garden.training.inspection import construct_agent
 
     return construct_agent(
-        MyAlgo, env=env_spec, my_lr=args.my_lr, seed=args.seed, logger=logger,
-        eval_env=eval_env, checkpoint_dir=None, checkpoint_freq=0,
+        MyAlgo,
+        **params_kwargs(args, MyAlgoParams),
+        **run_kwargs(args, OfflineRun, checkpoint_dir=None, checkpoint_freq=0,
+                     save_final_checkpoint=False,
+                     eval_freq=args.eval_freq if eval_env is not None else 0),
+        env=env_spec, eval_env=eval_env, logger=logger,
         encoder_config=args.encoder if args.obs.is_visual else None,
-        obs_groups=args.obs_groups, critic_encoder_config=resolve_critic_encoder_config(args),
+        obs_groups=resolve_obs_groups_config(args),
+        critic_encoder_config=resolve_critic_encoder_config(args),
         encoder_sharing=args.encoder_sharing, ...
     )
 
@@ -585,8 +702,10 @@ registry.register(
 
 `OfflineCommonArgs` (`offline/args.py`) already composes `LoggingArgs,
 CheckpointArgs, EnvBackendArgs` plus the offline
-eval/vision/dataset/replay/optimization mixins — put only algorithm-specific
-hyperparameters in `MyAlgoOfflineArgs`. `run_offline(args, *, build_agent)`
+eval/vision/dataset/replay/optimization mixins. `MyAlgoOfflineArgs` comes first
+in the bases so the Params defaults win over the same-named fields of those
+mixins (`OfflineReplayArgs.batch_size`, the `OfflineOptimizationArgs` fields).
+`run_offline(args, *, build_agent)`
 calls `build_agent(args, env_spec, logger, eval_env)`; it loads the dataset into
 `agent.replay_buffer` via `load_offline_dataset` and, when `args.env_id is not
 None and should_create_eval_env(args)`, builds an optional eval env.
@@ -595,11 +714,15 @@ None and should_create_eval_env(args)`, builds an optional eval env.
 
 For algorithms with **no replay buffer** — the chunked-dataset imitation family
 (`diffusion_bc`, `consistency_distill_bc`, `a2a_bc`,
-`hilp`, `opal`, `tdmpc2_multitask`, `pwm`). `run_offline` assumes `agent.replay_buffer`
+`hilp`, `opal`, `tdmpc2_multitask`, `pwm`, `rssm_pretrain`). `run_offline` assumes `agent.replay_buffer`
 populated by `load_offline_dataset`, which these algorithms don't have, so the
 run file inlines the same config-session and logging setup `run_offline` would
-otherwise do, then calls `run_offline_pretraining` directly. Args compose only
-`(CheckpointArgs, LoggingArgs)` — no `OfflineCommonArgs`.
+otherwise do, then calls `run_offline_pretraining` directly. Args compose the
+Params class with `CheckpointArgs, LoggingArgs` (plus `ObservationArgs` when the
+dataset may carry images, `OfflineRuntimeArgs` for the model-based entries) — no
+`OfflineCommonArgs`; see
+`DiffusionBCTrainingArgs(DiffusionBCParams, ObservationArgs, CheckpointArgs,
+LoggingArgs)` in `offline/args.py`.
 
 ```python
 # rl_garden/training/offline/entrypoints/my_bc.py — trimmed shape
@@ -643,8 +766,10 @@ the dry-run branch are copied from `run_offline` itself
 (`rl_garden/common/effective_config.py` has `persist_effective_config`), since
 there is no shared runner to call. The agent comes from a
 `build_my_bc(args, env_spec, logger, eval_env=None, *, algorithm_cls=None,
-**extra_kwargs)` that maps Args to constructor kwargs through
-`construct_agent`; `extra_kwargs` replace or extend them (the run passes its
+**extra_kwargs)` that maps Args to constructor kwargs
+(`**params_kwargs(args, MyBCParams)`, `**run_kwargs(args, OfflineRun,
+checkpoint_dir=None, eval_freq=0, save_replay_buffer=False)`, `dataset_path`)
+through `construct_agent`; `extra_kwargs` replace or extend them (the run passes its
 `checkpoint_dir`, and a temporary `mmap_dir` in a dry run), so checkpoint
 evaluation rebuilds the agent from the run's Args alone. A class whose policy
 cannot act in the environment evaluation builds sets
@@ -680,11 +805,15 @@ config/logging and is **not** cross-checked against the registry name.
 `Off2OnCommonArgs` (`off2on/args.py`) composes `Off2OnRunArgs` (the run
 settings; `EnvRunArgs, CheckpointArgs`), `Off2OnLoopArgs` and the shared
 optimization, critic and actor mixins of `rl_garden.hyperparameters.shared`,
-which give the off2on family its defaults; compose it with an
-algorithm-specific hyperparameter mixin (reusing the offline one where it
-exists, e.g. `IQLOff2OnTrainingArgs(Off2OnCommonArgs, OfflineIQLArgs,
-OfflineValueArgs)`) and a `Vision...` layer, then `EnvBackendArgs` — see
-`off2on/entrypoints/iql.py`.
+which give the off2on family its defaults; compose it with the rollout Params
+class of the off2on class (e.g. `IQLOff2OnTrainingArgs(Off2OnCommonArgs,
+Off2OnIQLParams)`) and a `Vision...` layer, then `EnvBackendArgs` — see
+`off2on/entrypoints/iql.py`, or `AWACOff2OnArgs(Off2OnAWACParams,
+Off2OnCommonArgs, ObservationArgs, EnvBackendArgs)` in
+`off2on/entrypoints/awac.py`. The builder passes
+`**params_kwargs(args, Off2OnMyAlgoParams)` and
+`**run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir)` (the class's
+own run class when it has one, e.g. `Off2OnIQLRun`).
 
 ### The Core / Shell / Off2On class pattern
 
@@ -694,10 +823,16 @@ algorithms fit this shape with no algorithm-specific overrides:
 
 | # | Class | Role |
 |---|---|---|
-| 1 | `<Algo>Core` (mixin, no base class) | loss/network/optimizer logic, shared via an explicit `_init_<algo>_params(...)` method (not `__init__`) |
-| 2 | `<Algo>(<Algo>Core, OfflineRLAlgorithm)` | the public, pure-offline class |
-| 3 | `_<Algo>RolloutTrainingShell(Off2OnReplayMixin, <Algo>Core, OffPolicyAlgorithm)` (internal, do not instantiate) | wires the core into the rollout loop |
-| 4 | `Off2On<Algo>(_<Algo>RolloutTrainingShell)` | the public off2on class: constructor + default preset |
+| 1 | `<Algo>Core` (mixin, no base class) | loss/network/optimizer logic, shared via an explicit `_init_<algo>_params(params=..., ...)` method (not `__init__`) that validates and binds the resolved Params object |
+| 2 | `<Algo>(<Algo>Core, OfflineRLAlgorithm)` | the public, pure-offline class; `params_class = <Algo>Params` |
+| 3 | `_<Algo>RolloutTrainingShell(Off2OnReplayMixin, <Algo>Core, OffPolicyAlgorithm)` (internal, do not instantiate) | wires the core into the rollout loop; `params_class = Off2On<Algo>Params` |
+| 4 | `Off2On<Algo>(_<Algo>RolloutTrainingShell)` | the public off2on class: its default preset, as its own `params_class`/`run_class` (`Off2OnCalQL`, `Off2OnIQL`) or leaf Args defaults (`AWACOff2OnArgs`) |
+
+The Params classes split the same way: `<Algo>CoreParams` holds the
+algorithm's own fields, `<Algo>Params(<Algo>CoreParams, OfflineParams)` and
+`Off2On<Algo>Params(<Algo>CoreParams, OffPolicyParams)` add each loop schema
+(`rl_garden/hyperparameters/awac.py`; the AWAC and IQL paragraphs of the
+contract's "Loop inputs").
 
 `Off2OnReplayMixin` (`rl_garden/algorithms/off2on.py`) already provides every
 offline→online transition mechanic that isn't algorithm-specific
@@ -736,21 +871,33 @@ python -c "from rl_garden.algorithms import Off2OnMyAlgo; print([c.__name__ for 
    use `"shared_critic_grad"` for most, `"shared"` for IDQL/QGF, restrict to
    `("shared_critic_grad", "shared")` for recurrent/transformer variants).
 2. `rl_garden/algorithms/__init__.py` — one import line (+ `__all__` entry).
-3. The phase `args.py` (`training/{online,offline,off2on}/args.py`) —
-   hyperparameter dataclass(es).
-4. `rl_garden/training/<phase>/entrypoints/my_algo.py` — the run module (env/dataset
-   request, `build_my_algo`, `run_my_algo`, `Args`, `registry.register`).
+3. `rl_garden/hyperparameters/my_algo.py` — the Params class(es) (one per loop
+   base the algorithm runs on), plus a run-class subclass only when a run
+   default differs.
+4. The phase `args.py` (`training/{online,offline,off2on}/args.py`) — the Args
+   class inheriting the Params class (or compose it in the run module for a
+   single entry, see Part B).
+5. `rl_garden/training/<phase>/entrypoints/my_algo.py` — the run module (env/dataset
+   request, `build_my_algo` passing `params_kwargs`/`run_kwargs`, `run_my_algo`,
+   `Args`, `registry.register`).
    **Required:** pass `algorithm_cls=_my_algo_algorithm_cls` and
    `build_agent=build_my_algo` to `registry.register()` (see Part B/C for the
    pattern; a bespoke runner without a `build_*` function passes no builder).
-5. `rl_garden/training/algorithm_registry.py`'s `_validate_config` allowlist
+6. `rl_garden/training/algorithm_registry.py`'s `_validate_config` allowlist
    tuple — **only** for a bespoke offline algorithm requiring `--dataset_path`
    (see Part C).
-6. `tests/test_training_registry.py::test_phase_registries_discover_expected_algorithms`
+7. `tests/test_training_registry.py::test_phase_registries_discover_expected_algorithms`
    — add the new name to the hardcoded set for its phase.
-7. A smoke test, `tests/test_<algo>_smoke.py` (see `test_diffusion_bc_smoke.py`,
+8. `tests/test_hyperparameter_contract.py` — a `Family` row in `FAMILIES`
+   (classes, a stub env factory, the registry entries, small and changed
+   values) and the class in `LOOP_CLASSES` (see the `DDPG` and `TD3` rows).
+9. A smoke test, `tests/test_<algo>_smoke.py` (see `test_diffusion_bc_smoke.py`,
    `test_sac_smoke.py`), and a CLI test, `tests/test_<algo>_cli.py` (see
    `test_diffusion_bc_cli.py`, `test_off2on_iql_cli.py`).
+
+A class whose constructor needs a positional input besides `env`/`eval_env`
+(a dataset path, an expert) also adds it to `POSITIONAL_INPUTS` in
+`tests/test_hyperparameter_contract.py`.
 
 ---
 
@@ -776,9 +923,12 @@ python examples/train_online.py my_algo --dry-run
 Run the smallest relevant test set first, then the full suite:
 
 ```bash
-pytest tests/test_training_registry.py tests/test_<algo>_smoke.py tests/test_<algo>_cli.py -q
-pytest tests/ -q
+pytest tests/test_training_registry.py tests/test_hyperparameter_contract.py \
+  tests/test_args_builder_drift.py tests/test_args_default_shadowing.py \
+  tests/test_<algo>_smoke.py tests/test_<algo>_cli.py -q
+scripts/test.sh all
 ```
 
 Prefer running both on the remote box (see
-`.agents/rules/remote-training-sop.md`) over a local dev environment.
+`.agents/rules/remote-training-sop.md` and `.agents/runbooks/testing.md`) over
+a local dev environment.

@@ -11,25 +11,30 @@ from typing import Literal
 from rl_garden.common.cli_args import ObservationArgs
 from rl_garden.common.env_args import EnvBackendArgs
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.awac import Off2OnAWACParams
+from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
 from rl_garden.training.off2on.args import (
-    AWACOff2OnTrainingArgs,
+    Off2OnCommonArgs,
     initial_training_phase_from_args,
 )
 from rl_garden.training.off2on.registry import registry
 
 
 @dataclass
-class AWACOff2OnArgs(AWACOff2OnTrainingArgs, ObservationArgs, EnvBackendArgs):
+class AWACOff2OnArgs(Off2OnAWACParams, Off2OnCommonArgs, ObservationArgs, EnvBackendArgs):
     """AWAC off2on args: no warmup, mixed replay, adaptive ratio.
 
     State-only observations by default; pass ``--obs.rgb <camera>`` for
     Dict/RGBD observations.
     """
 
-    # off2on family default (Off2OnCommonArgs); written here until that class is split
+    # The off2on family defaults (Off2OnCommonArgs): Off2OnAWACParams comes first in
+    # the bases, so its own (2 critics, no layer norm) would win otherwise.
     n_critics: int = 10
     actor_use_layer_norm: bool = True
     critic_use_layer_norm: bool = True
+
+    utd: float = 4.0
 
     warmup_steps: int = 0
     online_replay_mode: Literal["empty", "append", "mixed"] = "mixed"
@@ -59,28 +64,13 @@ def build_awac(args: AWACOff2OnArgs, env, eval_env, logger, checkpoint_dir):
 
     agent = construct_agent(
         Off2OnAWAC,
-        **params_kwargs(args, Off2OnAWAC.params_class),
+        **params_kwargs(args, Off2OnAWACParams),
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
         offline_sampling=args.offline_sampling,
         initial_training_phase=initial_training_phase_from_args(args),
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
     )
     if args.load_checkpoint is not None:

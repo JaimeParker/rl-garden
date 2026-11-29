@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from rl_garden.hyperparameters.loop import OfflineParams
+
 
 @dataclass
-class OPALParams:
+class OPALParams(OfflineParams):
     """Defaults matching OPAL construction."""
 
     skill_dim: int = 8

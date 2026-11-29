@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from abc import abstractmethod
 from collections import defaultdict, deque
+from dataclasses import fields
 from typing import Any, Optional
 
 import torch
@@ -20,6 +21,7 @@ from rl_garden.algorithms.base_algorithm import BaseAlgorithm
 from rl_garden.buffers.base import BaseReplayBuffer
 from rl_garden.common.eval_metrics import masked_episode_metrics
 from rl_garden.common.logger import Logger
+from rl_garden.hyperparameters.loop import OffPolicyParams, OffPolicyRun
 from rl_garden.common.training_phase import (
     STANDARD_UPDATE_MASK,
     InitialTrainingPhase,
@@ -28,6 +30,8 @@ from rl_garden.common.training_phase import (
 
 
 class OffPolicyAlgorithm(BaseAlgorithm):
+    params_class = OffPolicyParams
+    run_class = OffPolicyRun
     replay_buffer: BaseReplayBuffer
     num_envs: int
 
@@ -35,33 +39,34 @@ class OffPolicyAlgorithm(BaseAlgorithm):
         self,
         env: Any,
         eval_env: Optional[Any] = None,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        learning_starts: int = 4_000,
-        batch_size: int = 512,
-        gamma: float = 0.8,
-        tau: float = 0.01,
-        training_freq: int = 64,
-        utd: float = 0.5,
-        bootstrap_at_done: str = "truncated",
-        seed: int = 1,
-        device: str | torch.device = "auto",
+        *,
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
         online_episodes_per_iteration: Optional[int] = None,
         stats_window_size: Optional[int] = None,
+        params: Optional[OffPolicyParams] = None,
+        run: Optional[OffPolicyRun] = None,
+        **overrides: Any,
     ) -> None:
-        super().__init__(env=env, eval_env=eval_env, seed=seed, device=device, logger=logger)
+        params, run = self._resolve_inputs(params, run, overrides)
+        buffer_size = params.buffer_size
+        learning_starts = params.learning_starts
+        batch_size = params.batch_size
+        gamma = params.gamma
+        tau = params.tau
+        training_freq = params.training_freq
+        utd = params.utd
+        bootstrap_at_done = params.bootstrap_at_done
+        super().__init__(
+            env=env, eval_env=eval_env, seed=run.seed, device=run.device, logger=logger
+        )
+        if self.params is None:
+            # A subclass with nothing of its own to set up has not bound its schema.
+            self._bind_params(params)
+        for field in fields(self.run_class):
+            if field.name not in {"seed", "device"}:
+                setattr(self, field.name, getattr(run, field.name))
         self.buffer_size = buffer_size
-        self.buffer_device = buffer_device
         self.learning_starts = learning_starts
         self.batch_size = batch_size
         self.gamma = gamma
@@ -72,14 +77,6 @@ class OffPolicyAlgorithm(BaseAlgorithm):
         self.bootstrap_at_done = bootstrap_at_done
         assert online_episodes_per_iteration is None or online_episodes_per_iteration > 0
         self.online_episodes_per_iteration = online_episodes_per_iteration
-        self.std_log = std_log
-        self.log_freq = log_freq
-        self.eval_freq = eval_freq
-        self.num_eval_steps = num_eval_steps
-        self.checkpoint_dir = checkpoint_dir
-        self.checkpoint_freq = checkpoint_freq
-        self.save_replay_buffer = save_replay_buffer
-        self.save_final_checkpoint = save_final_checkpoint
         self.initial_training_phase = initial_training_phase
         self._initial_phase_start_step: Optional[int] = None
 

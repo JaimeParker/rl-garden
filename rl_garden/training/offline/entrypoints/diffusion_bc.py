@@ -44,6 +44,7 @@ from rl_garden.training.inspection import (
 from rl_garden.training.offline.args import DiffusionBCTrainingArgs
 from rl_garden.hyperparameters import params_kwargs
 from rl_garden.hyperparameters.diffusion_bc import DiffusionBCParams
+from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
 from rl_garden.training.offline.registry import registry
 
 
@@ -138,21 +139,15 @@ def build_diffusion_bc(
     net_cls, net_kwargs = diffusion_net(args)
     kwargs = {
         **params_kwargs(args, DiffusionBCParams),
+        **run_kwargs(args, OfflineRun, checkpoint_dir=None, eval_freq=0,
+                     save_replay_buffer=False),
         "env": env_spec,
         "dataset_path": args.dataset_path,
         "net_cls": net_cls,
         "net_kwargs": net_kwargs,
         **_diffusion_bc_kwargs(args, env_spec.single_observation_space),
-        "batch_size": args.batch_size,
         "num_traj": args.offline_num_traj,
-        "seed": args.seed,
-        "device": args.device,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
-        "checkpoint_dir": None,
-        "checkpoint_freq": args.checkpoint_freq,
-        "save_final_checkpoint": args.save_final_checkpoint,
     }
     return construct_agent(algorithm_cls, **{**kwargs, **extra_kwargs})
 

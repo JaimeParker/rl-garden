@@ -26,8 +26,8 @@ from rl_garden.common.logger import Logger
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.training_phase import InitialTrainingPhase
 from rl_garden.encoders.config import EncoderConfig
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.iql import IQLParams
+from rl_garden.hyperparameters.iql import IQLCoreParams, IQLParams, Off2OnIQLParams
+from rl_garden.hyperparameters.loop import OfflineRun, OffPolicyRun
 from rl_garden.observations import ObsGroups
 from rl_garden.policies.iql_policy import IQLPolicy
 
@@ -47,8 +47,7 @@ class IQLCore:
     def _init_iql_params(
         self,
         *,
-        params: IQLParams,
-        utd: float = 1.0,
+        params: IQLCoreParams,
         actor_hidden_dims: Optional[Sequence[int]] = None,
         critic_hidden_dims: Optional[Sequence[int]] = None,
         value_hidden_dims: Optional[Sequence[int]] = None,
@@ -83,7 +82,6 @@ class IQLCore:
             )
 
         self._bind_params(params)
-        self.utd = utd
         self.net_arch = self._resolve_net_arch(
             net_arch=params.net_arch,
             actor_hidden_dims=actor_hidden_dims,
@@ -153,6 +151,11 @@ class IQLCore:
                 if "pi" not in net_arch or "qf" not in net_arch:
                     raise ValueError(
                         "net_arch dict must contain both 'pi' and 'qf' keys."
+                    )
+                unknown = sorted(set(net_arch) - {"pi", "qf", "vf"})
+                if unknown:
+                    raise ValueError(
+                        f"net_arch dict takes only 'pi', 'qf' and 'vf', got {unknown}."
                     )
                 return {
                     "pi": list(net_arch["pi"]),
@@ -429,21 +432,13 @@ class _IQLRolloutTrainingShell(Off2OnReplayMixin, IQLCore, OffPolicyAlgorithm):
        may change without notice.
     """
 
-    params_class = IQLParams
+    params_class = Off2OnIQLParams
 
     def __init__(
         self,
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        learning_starts: int = 4_000,
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        training_freq: int = 64,
-        utd: float = 1.0,
-        bootstrap_at_done: str = "truncated",
         offline_sampling: Literal["with_replace", "without_replace"] = "with_replace",
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
@@ -453,45 +448,19 @@ class _IQLRolloutTrainingShell(Off2OnReplayMixin, IQLCore, OffPolicyAlgorithm):
         critic_hidden_dims: Optional[Sequence[int]] = None,
         value_hidden_dims: Optional[Sequence[int]] = None,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
-        params: Optional[IQLParams] = None,
+        params: Optional[Off2OnIQLParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=params.tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
-            seed=seed,
-            device=device,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            params=params,
+            run=run,
             initial_training_phase=initial_training_phase,
         )
         self.encoder_config = encoder_config
@@ -500,7 +469,6 @@ class _IQLRolloutTrainingShell(Off2OnReplayMixin, IQLCore, OffPolicyAlgorithm):
         self.encoder_sharing = encoder_sharing
         self._init_iql_params(
             params=params,
-            utd=utd,
             actor_hidden_dims=actor_hidden_dims,
             critic_hidden_dims=critic_hidden_dims,
             value_hidden_dims=value_hidden_dims,
@@ -521,11 +489,7 @@ class IQL(IQLCore, OfflineRLAlgorithm):
         self,
         env: OfflineEnvSpec,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        offline_sampling: str = "with_replace",
+        # Recorded in the checkpoint metadata; offline updates do not read it.
         utd: float = 1.0,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
@@ -535,49 +499,23 @@ class IQL(IQLCore, OfflineRLAlgorithm):
         critic_hidden_dims: Optional[Sequence[int]] = None,
         value_hidden_dims: Optional[Sequence[int]] = None,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: Optional[IQLParams] = None,
+        run: Optional[OfflineRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            gamma=gamma,
-            offline_sampling=offline_sampling,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=eval_env, logger=logger, params=params, run=run
         )
         self._init_iql_params(
             params=params,
-            utd=utd,
             actor_hidden_dims=actor_hidden_dims,
             critic_hidden_dims=critic_hidden_dims,
             value_hidden_dims=value_hidden_dims,
         )
+        self.utd = utd
         self.encoder_config = encoder_config
         self.obs_groups = obs_groups
         self.critic_encoder_config = critic_encoder_config

@@ -40,9 +40,15 @@ sparse_negative_reward: -5.0
 # Architecture: WSRL's own antmaze recipe (2-layer actor, 4-layer critic,
 # 256-wide, uniform std parameterization) -- matches the official repo's
 # train_config.py:antmaze_wsrl/antmaze_cql exactly.
-hidden_dim: 256
-actor_hidden_layers: 2
-critic_hidden_layers: 4
+net_arch:
+  pi:
+  - 256
+  - 256
+  qf:
+  - 256
+  - 256
+  - 256
+  - 256
 std_parameterization: uniform
 kernel_init: orthogonal_near_zero_output
 

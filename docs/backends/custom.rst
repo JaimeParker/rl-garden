@@ -37,7 +37,7 @@ Validated command
    CUDA_VISIBLE_DEVICES= rl-garden-train-online sac \
      --env-backend custom --env-id PointReach-v0 \
      --num-envs 1 --num-eval-envs 1 --buffer-device cpu \
-     --buffer-size 512 --batch-size 16 --hidden-dim 32 \
+     --buffer-size 512 --batch-size 16 --net-arch 32 32 32 \
      --learning-starts 16 --training-freq 4 --total-timesteps 64 \
      --eval-freq 0 --log-freq 32 --no-capture-video \
      --exp-name backend-custom

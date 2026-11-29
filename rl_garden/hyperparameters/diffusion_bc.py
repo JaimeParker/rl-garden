@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, loop_field
 from rl_garden.networks import Activation, KernelInit
 
 
@@ -26,9 +27,10 @@ class DiffusionPolicyParams:
 
 
 @dataclass
-class DiffusionBCParams(DiffusionPolicyParams):
+class DiffusionBCParams(DiffusionPolicyParams, OfflineParams):
     """Constructor defaults for DiffusionBC."""
 
+    batch_size: int = loop_field(128)
     actor_lr: float = 0.001
     weight_decay: float = 1e-06
     lr_schedule: Literal['constant', 'linear_warmup', 'warmup_cosine'] = 'constant'

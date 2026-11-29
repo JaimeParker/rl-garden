@@ -54,9 +54,14 @@ success_threshold: 0.5
 # Architecture: WSRL's own adroit recipe (2-layer actor, 3-layer critic,
 # 512-wide, exp std parameterization) -- matches the official repo's
 # train_config.py:adroit_wsrl/adroit_cql exactly.
-hidden_dim: 512
-actor_hidden_layers: 2
-critic_hidden_layers: 3
+net_arch:
+  pi:
+  - 512
+  - 512
+  qf:
+  - 512
+  - 512
+  - 512
 std_parameterization: exp
 kernel_init: orthogonal_near_zero_output
 

@@ -239,7 +239,7 @@ The temporary dataset is removed afterward. Run the matching SAC CLI for 200 ste
    PYTHONPATH=examples/tutorials CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
      rl-garden-train-online sac --env-backend gymnasium --env-id Pendulum-v1 --num-envs 1 --num-eval-envs 1 \
      --total-timesteps 200 --eval-freq 0 --log-freq 100 --no-capture-video --buffer-device cpu --buffer-size \
-     1000 --batch-size 16 --hidden-dim 32 --learning-starts 16 --training-freq 4 --actor-factory \
+     1000 --batch-size 16 --net-arch 32 32 32 --learning-starts 16 --training-freq 4 --actor-factory \
      ch08_flow_sac_actor:make_flow_actor --exp-name chapter08-sac
 
 For Cal-QL, disable importance sampling because its density correction is invalid for this actor.

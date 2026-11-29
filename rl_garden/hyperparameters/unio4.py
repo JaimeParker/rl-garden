@@ -8,10 +8,11 @@ from rl_garden.networks.mlp import KernelInit
 from rl_garden.networks.actor_critic import BackboneType
 
 from rl_garden.hyperparameters.bppo import BPPOCriticParams
+from rl_garden.hyperparameters.loop import OfflineParams
 
 
 @dataclass
-class UniO4Params(BPPOCriticParams):
+class UniO4Params(BPPOCriticParams, OfflineParams):
     """Actor ensemble and PPO improvement settings."""
 
     num_policies: int = 4

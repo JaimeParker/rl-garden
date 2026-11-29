@@ -45,8 +45,7 @@ from rl_garden.algorithms.ppo import ppo_clip_policy_loss
 from rl_garden.buffers.sarsa_buffer import SarsaMCReplayBuffer
 from rl_garden.common.checkpoint import load_checkpoint_file
 from rl_garden.common.logger import Logger
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.bppo import BPPOParams
+from rl_garden.hyperparameters.bppo import BPPOParams, BPPORun
 from rl_garden.common.optim import make_optimizer
 from rl_garden.common.utils import polyak_update
 from rl_garden.encoders.config import EncoderConfig
@@ -253,6 +252,7 @@ class BPPO(BPPOCriticMixin, OfflineRLAlgorithm):
     """Behavior Proximal Policy Optimization. Box observations only."""
 
     params_class = BPPOParams
+    run_class = BPPORun
 
     _compatible_checkpoint_algorithms = ("BPPO",)
     # No class-level override: value_net/q_net now read through the
@@ -270,51 +270,20 @@ class BPPO(BPPOCriticMixin, OfflineRLAlgorithm):
         self,
         env: OfflineEnvSpec,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        batch_size: int = 256,
-        gamma: float = 0.99,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
         image_augmentation_seed: Optional[int] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
-        num_eval_episodes: int = 10,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: Optional[BPPOParams] = None,
+        run: Optional[BPPORun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            gamma=gamma,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            num_eval_episodes=num_eval_episodes,
-            eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=eval_env, logger=logger, params=params, run=run
         )
         self._bind_params(params)
         self.encoder_config = encoder_config

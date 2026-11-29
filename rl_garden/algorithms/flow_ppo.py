@@ -73,8 +73,8 @@ from typing import Any, Optional
 import torch
 from gymnasium import spaces
 
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.chain_ppo import FlowPPOParams
+from rl_garden.hyperparameters.loop import OnPolicyRun
 from rl_garden.algorithms.chain_ppo_core import (
     ChainMinibatch,
     ChainPolicyTerms,
@@ -113,29 +113,16 @@ class FlowPPO(ChainPPOCore):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        num_steps: int = 50,
-        gamma: float = 0.99,
-        gae_lambda: float = 0.95,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        finite_horizon_gae: bool = False,
-        bootstrap_at_done: str = "truncated",
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_final_checkpoint: bool = True,
-        params: FlowPPOParams | None = None,
+        params: Optional[FlowPPOParams] = None,
+        run: Optional[OnPolicyRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         horizon_length = params.horizon_length
         flow_steps = params.flow_steps
         if horizon_length < 1:
@@ -145,26 +132,13 @@ class FlowPPO(ChainPPOCore):
         super().__init__(
             env,
             params=params,
+            run=run,
             encoder_config=encoder_config,
             obs_groups=obs_groups,
             critic_encoder_config=critic_encoder_config,
             encoder_sharing=encoder_sharing,
             eval_env=eval_env,
-            num_steps=num_steps,
-            gamma=gamma,
-            gae_lambda=gae_lambda,
-            seed=seed,
-            device=device,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            finite_horizon_gae=finite_horizon_gae,
-            bootstrap_at_done=bootstrap_at_done,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_final_checkpoint=save_final_checkpoint,
         )
 
         expected_action_shape = (self.horizon_length,) + env.single_action_space.shape[1:]

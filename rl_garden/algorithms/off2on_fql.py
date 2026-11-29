@@ -9,16 +9,13 @@ from __future__ import annotations
 import time
 from typing import Any, Literal, Optional
 
-import torch
-
 from rl_garden.algorithms.fql import FQLCore
 from rl_garden.algorithms.observation_encoders import EncoderSharing
 from rl_garden.algorithms.off2on import Off2OnReplayMixin
 from rl_garden.algorithms.off_policy import OffPolicyAlgorithm
 from rl_garden.common.logger import Logger
 from rl_garden.common.training_phase import InitialTrainingPhase
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.fql import FQLReferenceParams
+from rl_garden.hyperparameters.fql import Off2OnFQLParams, Off2OnFQLRun
 from rl_garden.encoders.config import EncoderConfig
 from rl_garden.observations import ObsGroups
 
@@ -28,52 +25,30 @@ class Off2OnFQL(Off2OnReplayMixin, FQLCore, OffPolicyAlgorithm):
 
     _compatible_checkpoint_algorithms = ("Off2OnFQL", "FQL")
 
-    params_class = FQLReferenceParams
+    params_class = Off2OnFQLParams
+    run_class = Off2OnFQLRun
 
     def __init__(
         self,
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        params: Optional[FQLReferenceParams] = None,
-        buffer_size: int = 1000000,
-        buffer_device: str = 'cuda',
-        learning_starts: int = 0,
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        training_freq: int = 1,
-        utd: float = 1.0,
-        bootstrap_at_done: str = 'truncated',
         actor_use_group_norm: bool = False,
         encoder_sharing: Optional[EncoderSharing] = None,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         offline_sampling: Literal['with_replace', 'without_replace'] = 'with_replace',
-        seed: int = 1,
-        device: str | torch.device = 'auto',
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1000,
-        eval_freq: int = 0,
-        num_eval_steps: int = 50,
-        num_eval_episodes: Optional[int] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
+        params: Optional[Off2OnFQLParams] = None,
+        run: Optional[Off2OnFQLRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
-            env=env, eval_env=eval_env, buffer_size=buffer_size, buffer_device=buffer_device,
-            learning_starts=learning_starts, batch_size=batch_size, gamma=gamma, tau=params.tau,
-            training_freq=training_freq, utd=utd, bootstrap_at_done=bootstrap_at_done,
-            seed=seed, device=device, logger=logger, std_log=std_log, log_freq=log_freq,
-            eval_freq=eval_freq, num_eval_steps=num_eval_steps, checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq, save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint, initial_training_phase=initial_training_phase,
+            env=env, eval_env=eval_env, logger=logger, params=params, run=run,
+            initial_training_phase=initial_training_phase,
         )
         self._init_fql_params(
             params,
@@ -88,7 +63,6 @@ class Off2OnFQL(Off2OnReplayMixin, FQLCore, OffPolicyAlgorithm):
             obs_groups=obs_groups,
             reference_compatible=params.reference_compatible,
         )
-        self.num_eval_episodes = num_eval_episodes
         self._init_off2on_params(offline_sampling=offline_sampling)
         self._setup_model()
 

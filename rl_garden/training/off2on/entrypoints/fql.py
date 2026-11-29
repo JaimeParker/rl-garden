@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from typing import Literal, Optional
 
 from rl_garden.hyperparameters import params_kwargs
-from rl_garden.hyperparameters.fql import FQLReferenceParams
+from rl_garden.hyperparameters.fql import Off2OnFQLParams, Off2OnFQLRun
+from rl_garden.hyperparameters.loop import run_kwargs
 from rl_garden.common.cli_args import ObservationArgs
 from rl_garden.common.env_args import EnvBackendArgs
 from rl_garden.training.off2on.args import FQLTrainingArgs
@@ -13,13 +14,11 @@ from rl_garden.training.off2on.registry import registry
 
 
 @dataclass
-class FQLOff2OnArgs(FQLReferenceParams, FQLTrainingArgs, ObservationArgs, EnvBackendArgs):
+class FQLOff2OnArgs(Off2OnFQLParams, FQLTrainingArgs, ObservationArgs, EnvBackendArgs):
     """Standard FQL continues offline-to-online without interruption by default.
 
     Positive ``warmup_steps`` pauses updates during initial online collection."""
 
-    hidden_dim: int = 512
-    hidden_layers: int = 4
     bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
     num_eval_episodes: Optional[int] = None
     learning_starts: int = 0
@@ -48,37 +47,22 @@ def build_fql(args, env, eval_env, logger, checkpoint_dir):
     }
     if args.encoder_sharing is not None:
         image_kwargs["encoder_sharing"] = args.encoder_sharing
-    learning_kwargs = params_kwargs(args, Off2OnFQL.params_class)
-    learning_kwargs["net_arch"] = list(args.net_arch) if args.net_arch is not None else [args.hidden_dim] * args.hidden_layers
+    learning_kwargs = params_kwargs(args, Off2OnFQLParams)
+    learning_kwargs["net_arch"] = list(args.net_arch) if args.net_arch is not None else None
 
     agent = construct_agent(
         Off2OnFQL,
         **learning_kwargs,
+        # The agent's cadence is --online-eval-freq (0 when unset), not --eval-freq.
+        **run_kwargs(args, Off2OnFQLRun, checkpoint_dir=checkpoint_dir,
+                     eval_freq=args.online_eval_freq or 0),
         env=env,
         eval_env=eval_env,
         **image_kwargs,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
-        bootstrap_at_done=args.bootstrap_at_done,
         actor_use_group_norm=args.actor_use_group_norm,
         initial_training_phase=initial_training_phase_from_args(args),
         offline_sampling=args.offline_sampling,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.online_eval_freq or 0,
-        num_eval_steps=args.num_eval_steps,
-        num_eval_episodes=args.num_eval_episodes,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=args.load_replay_buffer)

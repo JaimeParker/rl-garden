@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Optional
 
 from rl_garden.hyperparameters.cql import CalQLParams
 
@@ -10,6 +11,10 @@ from rl_garden.training.offline.registry import registry
 @dataclass
 class CalQLArgs(CQLArgs, OfflineCalQLArgs):
     """Calibrated Q-learning offline pretraining."""
+
+    net_arch: Optional[tuple[int, ...] | dict[str, tuple[int, ...]]] = field(
+        default_factory=lambda: {"pi": (256, 256), "qf": (256, 256, 256, 256)}
+    )
 
 
 def build_calql(args, env_spec, logger, eval_env=None):

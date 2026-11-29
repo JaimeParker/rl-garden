@@ -46,6 +46,7 @@ def build_tdmpc2_multitask(
     kwargs (the run passes its ``mmap_dir`` and ``checkpoint_dir``).
     ``eval_env`` is unused: the agent trains on its dataset alone."""
     from rl_garden.hyperparameters import params_kwargs
+    from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
     from rl_garden.hyperparameters.tdmpc2 import TDMPC2MultitaskParams
     from rl_garden.buffers.tdmpc2_multitask_dataset import infer_multitask_dataset_specs
     from rl_garden.training.inspection import construct_agent
@@ -60,6 +61,7 @@ def build_tdmpc2_multitask(
     )
     kwargs = {
         **params_kwargs(args, TDMPC2MultitaskParams),
+        **run_kwargs(args, OfflineRun, checkpoint_dir=None, eval_freq=0),
         "env": env_spec,
         "tasks": tasks,
         "obs_dims": obs_dims,
@@ -67,17 +69,7 @@ def build_tdmpc2_multitask(
         "episode_lengths": episode_lengths,
         "mmap_dir": args.mmap_dir,
         "mmap_mode": "create",
-        "buffer_size": args.buffer_size,
-        "batch_size": args.batch_size,
-        "seed": args.seed,
-        "device": args.device,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
-        "checkpoint_dir": None,
-        "checkpoint_freq": args.checkpoint_freq,
-        "save_replay_buffer": args.save_replay_buffer,
-        "save_final_checkpoint": args.save_final_checkpoint,
     }
     return construct_agent(algorithm_cls, **{**kwargs, **extra_kwargs})
 

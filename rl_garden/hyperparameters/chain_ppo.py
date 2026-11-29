@@ -4,11 +4,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OnPolicyParams, loop_field
 from rl_garden.networks import KernelInit, Activation
 
 
 @dataclass
-class ChainPPOCoreParams:
+class ChainPPOCoreParams(OnPolicyParams):
     """Constructor defaults for ChainPPOCore."""
 
     actor_mlp_dims: Optional[tuple[int, ...]] = None
@@ -38,6 +39,8 @@ class ChainPPOCoreParams:
 class DPPOParams(ChainPPOCoreParams):
     """Constructor defaults for DPPO."""
 
+    gamma: float = loop_field(0.99)
+    gae_lambda: float = loop_field(0.95)
     horizon_steps: int = 4
     act_steps: int = 4
     denoising_steps: int = 20
@@ -63,6 +66,8 @@ class DPPOParams(ChainPPOCoreParams):
 class FlowPPOParams(ChainPPOCoreParams):
     """Constructor defaults for FlowPPO."""
 
+    gamma: float = loop_field(0.99)
+    gae_lambda: float = loop_field(0.95)
     horizon_length: int = 1
     flow_steps: int = 10
     sde_type: Literal['sde', 'cps'] = 'cps'

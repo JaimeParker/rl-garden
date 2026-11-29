@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.ppo import RecurrentPPOParams
 from rl_garden.algorithms.sequence_ppo import SequencePPO
 from rl_garden.networks.recurrent import RecurrentLatentEncoder
@@ -23,19 +22,6 @@ class RecurrentPPO(SequencePPO):
     params_class = RecurrentPPOParams
 
     _compatible_checkpoint_algorithms = ("RecurrentPPO",)
-
-    def __init__(
-        self,
-        env: Any,
-        *,
-        params: RecurrentPPOParams | None = None,
-        **ppo_kwargs: Any,
-    ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
-        overrides = {name: ppo_kwargs.pop(name) for name in tuple(ppo_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
-        super().__init__(env, params=params, **ppo_kwargs)
 
     def _build_sequence_encoder(self, actor_extractor) -> RecurrentLatentEncoder:
         return RecurrentLatentEncoder(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from rl_garden.hyperparameters import params_kwargs
 
+from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
 from rl_garden.hyperparameters.sac import RLPDHybridParams
 
 from typing import Any
@@ -38,10 +39,6 @@ def build_rlpd_hybrid(
             "its hybrid actor and discrete head are incompatible with BC actor loading; leave it unset."
         )
 
-    net_arch = args.net_arch if args.net_arch is not None else {
-        "pi": [args.hidden_dim] * args.actor_hidden_layers,
-        "qf": [args.hidden_dim] * args.critic_hidden_layers,
-    }
     image_kwargs: dict = {
         "encoder_config": args.encoder if args.obs.is_visual else None,
         "obs_groups": resolve_obs_groups_config(args),
@@ -58,7 +55,6 @@ def build_rlpd_hybrid(
         **{
             **params_kwargs(args, RLPDHybridParams),
             "use_grasp_penalty": getattr(args, 'use_grasp_penalty', False),
-            "net_arch": net_arch,
         },
         env=env,
         eval_env=eval_env,
@@ -73,29 +69,13 @@ def build_rlpd_hybrid(
         # memory_efficient_buffer is off (the default).
         memory_efficient_buffer=getattr(args, "memory_efficient_buffer", False),
         memory_efficient_frame_stack=args.obs.frame_stack,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        bootstrap_at_done=args.bootstrap_at_done,
-        training_freq=args.training_freq,
-        utd=args.utd,
         q_landscape_diagnostics=args.q_landscape_diagnostics,
         q_landscape_num_actions=args.q_landscape_num_actions,
         q_landscape_batch_size=args.q_landscape_batch_size,
         q_mc_diagnostics=args.q_mc_diagnostics,
         initial_training_phase=sac_initial_training_phase_from_args(args),
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         **image_kwargs,
         **policy_module_kwargs(args),
     )
@@ -162,6 +142,8 @@ class RLPDHybridArgs(RLPDHybridParams, VisionSACTrainingArgs, PolicyModuleArgs, 
     ``num_grippers``); the continuous actor/critic only see the remaining dims.
     """
 
+    buffer_size: int = 200_000
+    batch_size: int = 512
     utd: float = 4.0
 
 

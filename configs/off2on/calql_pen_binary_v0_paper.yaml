@@ -17,9 +17,14 @@ reward_bias: 5.0
 sparse_reward_mc: true
 sparse_negative_reward: -5.0
 success_threshold: 0.5
-hidden_dim: 512
-actor_hidden_layers: 2
-critic_hidden_layers: 3
+net_arch:
+  pi:
+  - 512
+  - 512
+  qf:
+  - 512
+  - 512
+  - 512
 actor_use_layer_norm: false
 # rl-garden Pen stability override; not part of the original paper recipe.
 critic_use_layer_norm: true

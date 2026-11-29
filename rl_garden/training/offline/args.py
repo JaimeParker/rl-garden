@@ -208,7 +208,6 @@ class DiffusionBCTrainingArgs(DiffusionBCParams, ObservationArgs, CheckpointArgs
     unet_kernel_size: int = 5
     unet_n_groups: int = 8
     unet_cond_predict_scale: bool = False
-    batch_size: int = 128
     seed: int = 1
     device: str = "auto"
 
@@ -239,7 +238,6 @@ class ConsistencyDistillBCTrainingArgs(ConsistencyDistillBCParams, CheckpointArg
     unet_kernel_size: int = 5
     unet_n_groups: int = 8
     unet_cond_predict_scale: bool = False
-    batch_size: int = 128
     seed: int = 1
     device: str = "auto"
 
@@ -257,7 +255,6 @@ class HILPTrainingArgs(HILPParams, CheckpointArgs, LoggingArgs):
     num_offline_steps: int = 1_000_000
     offline_num_traj: Optional[int] = None
 
-    batch_size: int = 1024
     seed: int = 1
     device: str = "auto"
 
@@ -275,7 +272,6 @@ class OPALTrainingArgs(OPALParams, CheckpointArgs, LoggingArgs):
     num_offline_steps: int = 1_000_000
     offline_num_traj: Optional[int] = None
 
-    batch_size: int = 256
     seed: int = 1
     device: str = "auto"
 
@@ -292,11 +288,9 @@ class A2ABCTrainingArgs(A2ABCParams, ObservationArgs, CheckpointArgs, LoggingArg
     dataset_path: str = ""
     num_offline_steps: int = 200_000
     offline_num_traj: Optional[int] = None
-    activation_fn: Literal["relu", "gelu", "mish"] = "relu"
     kernel_init: Optional[
             Literal["xavier_uniform", "xavier_normal", "orthogonal", "kaiming_uniform"]
         ] = None
-    batch_size: int = 128
     seed: int = 1
     device: str = "auto"
 
@@ -304,13 +298,6 @@ class A2ABCTrainingArgs(A2ABCParams, ObservationArgs, CheckpointArgs, LoggingArg
 @dataclass
 class OfflineDeviceArgs:
     device: str = "auto"
-
-
-@dataclass
-class OfflineSACNetworkArgs:
-    hidden_dim: int = 256
-    actor_hidden_layers: int = 2
-    critic_hidden_layers: int = 4
 
 
 @dataclass

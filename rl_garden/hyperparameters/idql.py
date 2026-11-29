@@ -4,11 +4,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams
 from rl_garden.hyperparameters.shared import OfflineOptimizationArgs
 
 
 @dataclass
-class IDQLParams(OfflineOptimizationArgs):
+class IDQLParams(OfflineOptimizationArgs, OfflineParams):
     """Defaults of the IDQL learning algorithm."""
 
     # Expectile of the value regression.

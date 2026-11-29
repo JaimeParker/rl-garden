@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, OffPolicyParams, OffPolicyRun, loop_field
 from rl_garden.hyperparameters.shared import OfflineOptimizationArgs
 from rl_garden.networks import Activation, KernelInit
 from rl_garden.networks.actor_critic import BackboneType
@@ -79,7 +80,7 @@ class FQLDistillationParams(FQLParams):
 
 
 @dataclass
-class FQLReferenceParams(FQLCriticParams, FQLDistillationParams):
+class FQLReferenceCoreParams(FQLCriticParams, FQLDistillationParams):
     """FQL learning settings and the published state-MLP execution recipe."""
 
     # Use the published FQL state-MLP networks and update recipe.
@@ -87,7 +88,34 @@ class FQLReferenceParams(FQLCriticParams, FQLDistillationParams):
 
 
 @dataclass
-class FloQParams(FQLCriticParams, FQLDistillationParams):
+class FQLReferenceParams(FQLReferenceCoreParams, OfflineParams):
+    """Offline FQL: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class Off2OnFQLParams(FQLReferenceCoreParams, OffPolicyParams):
+    """Rollout FQL updates once per environment step from the first online step."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(FQLReferenceCoreParams.tau)
+    learning_starts: int = loop_field(0)
+    training_freq: int = loop_field(1)
+    utd: float = loop_field(1.0)
+
+
+@dataclass
+class Off2OnFQLRun(OffPolicyRun):
+    """Off2OnFQL evaluates only on request, over a fixed episode count when one is given."""
+
+    eval_freq: int = 0
+
+    # Completed episodes per evaluation; None evaluates for num_eval_steps.
+    num_eval_episodes: Optional[int] = None
+
+
+@dataclass
+class FloQCoreParams(FQLCriticParams, FQLDistillationParams):
     """Learning settings consumed by FloQ."""
 
     # Minimum expected reward for flow-critic support.
@@ -134,7 +162,22 @@ class FloQParams(FQLCriticParams, FQLDistillationParams):
 
 
 @dataclass
-class FINOParams(FQLCriticParams, FQLDistillationParams):
+class FloQParams(FloQCoreParams, OfflineParams):
+    """Offline FloQ: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class Off2OnFloQParams(FloQCoreParams, OffPolicyParams):
+    """Rollout FloQ: explicit differences from the off-policy loop defaults."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(FloQCoreParams.tau)
+    utd: float = loop_field(1.0)
+
+
+@dataclass
+class FINOCoreParams(FQLCriticParams, FQLDistillationParams):
     """Learning settings consumed by FINO."""
 
     # Noise injected into the BC-flow input during training.
@@ -148,7 +191,22 @@ class FINOParams(FQLCriticParams, FQLDistillationParams):
 
 
 @dataclass
-class FACParams(FQLCriticParams):
+class FINOParams(FINOCoreParams, OfflineParams):
+    """Offline FINO: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class Off2OnFINOParams(FINOCoreParams, OffPolicyParams):
+    """Rollout FINO: explicit differences from the off-policy loop defaults."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(FINOCoreParams.tau)
+    utd: float = loop_field(1.0)
+
+
+@dataclass
+class FACCoreParams(FQLCriticParams):
     """Learning settings consumed by FAC."""
 
     # Conservative critic penalty weight.
@@ -183,7 +241,22 @@ class FACParams(FQLCriticParams):
 
 
 @dataclass
-class ValueFlowsParams(FQLDistillationParams):
+class FACParams(FACCoreParams, OfflineParams):
+    """Offline FAC: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class Off2OnFACParams(FACCoreParams, OffPolicyParams):
+    """Rollout FAC: explicit differences from the off-policy loop defaults."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(FACCoreParams.tau)
+    utd: float = loop_field(1.0)
+
+
+@dataclass
+class ValueFlowsCoreParams(FQLDistillationParams):
     """Learning settings consumed by ValueFlows."""
 
     # Minimum reward for clipping flow returns.
@@ -215,8 +288,23 @@ class ValueFlowsParams(FQLDistillationParams):
 
 
 @dataclass
-class ACFQLParams(FQLCriticParams, FQLDistillationParams):
-    """Learning settings consumed by ACFQL."""
+class ValueFlowsParams(ValueFlowsCoreParams, OfflineParams):
+    """Offline ValueFlows: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class Off2OnValueFlowsParams(ValueFlowsCoreParams, OffPolicyParams):
+    """Rollout ValueFlows: explicit differences from the off-policy loop defaults."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(ValueFlowsCoreParams.tau)
+    utd: float = loop_field(1.0)
+
+
+@dataclass
+class ACFQLParams(FQLCriticParams, FQLDistillationParams, OffPolicyParams):
+    """Learning settings consumed by ACFQL, a rollout class only."""
 
     # Distilled one-step actor or best-of-n flow action selection.
     actor_type: Literal["distill-ddpg", "best-of-n"] = "distill-ddpg"
@@ -226,3 +314,9 @@ class ACFQLParams(FQLCriticParams, FQLDistillationParams):
 
     # Actor flow-distillation objective weight.
     alpha: float = 100.0
+
+    # Explicit differences from the off-policy loop defaults.
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(FQLParams.tau)
+    utd: float = loop_field(1.0)

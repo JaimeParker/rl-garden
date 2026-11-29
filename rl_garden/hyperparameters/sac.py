@@ -4,16 +4,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OffPolicyParams, loop_field
 from rl_garden.hyperparameters.shared import OfflineOptimizationArgs
 from rl_garden.networks import Activation, BackboneType, KernelInit
 
 
 @dataclass
-class SACParams(OfflineOptimizationArgs):
+class SACParams(OffPolicyParams, OfflineOptimizationArgs):
     """Constructor defaults for SAC."""
 
+    batch_size: int = loop_field(1024)
     nstep: int = 1
-    tau: float = 0.01
     policy_lr: float = 0.0003
     q_lr: float = 0.0003
     alpha_lr: Optional[float] = None

@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams
 from rl_garden.hyperparameters.shared import (
     OfflineDeterministicActorCriticArgs,
     OfflineOptimizationArgs,
@@ -41,8 +42,8 @@ class TD3CoreParams(OfflineDeterministicActorCriticArgs, OfflineOptimizationArgs
 
 
 @dataclass
-class TD3BCParams(TD3CoreParams):
-    """TD3-BC's behavior-cloning objective weight."""
+class TD3BCParams(TD3CoreParams, OfflineParams):
+    """TD3-BC's behavior-cloning objective weight; loop defaults from OfflineParams."""
 
     # Normalized behavior-cloning objective weight.
     alpha: float = 2.5

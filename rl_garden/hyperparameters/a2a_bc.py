@@ -4,13 +4,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, loop_field
 from rl_garden.networks import Activation, KernelInit
 
 
 @dataclass
-class A2ABCParams:
+class A2ABCParams(OfflineParams):
     """Constructor defaults for A2ABC."""
 
+    batch_size: int = loop_field(128)
     horizon_steps: int = 8
     cond_steps: int = 8
     latent_dim: int = 512

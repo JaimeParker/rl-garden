@@ -275,7 +275,7 @@ def test_sac_dry_run_records_the_import_paths(byo, monkeypatch, capsys, tmp_path
     monkeypatch.setattr(online_runner, "make_training_envs", lambda backend, req: (FakeEnv(), None))
     common = [
         "--buffer-device", "cpu", "--buffer-size", "16", "--batch-size", "2",
-        "--hidden-dim", "8", "--checkpoint-dir", str(tmp_path / "checkpoints"),
+        "--net-arch", "8", "8", "8", "--checkpoint-dir", str(tmp_path / "checkpoints"),
         "--log-type", "none",
     ]
     modules = ["--actor-factory", SAC_FACTORY, "--actor-extractor", EXTRACTOR]

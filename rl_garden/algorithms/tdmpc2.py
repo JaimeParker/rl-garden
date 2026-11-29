@@ -62,7 +62,7 @@ from typing import Any, Optional
 import numpy as np
 import torch
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.tdmpc2 import TDMPC2CoreParams, TDMPC2Params
 from rl_garden.algorithms.model_based import ModelBasedAlgorithm
 from rl_garden.buffers.sequence_replay_buffer import SequenceReplayBuffer
@@ -205,72 +205,38 @@ class TDMPC2(TDMPC2Core, ModelBasedAlgorithm):
         eval_env: Optional[Any] = None,
         *,
         episode_length: int = 100,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        batch_size: int = 256,
         seed_steps: Optional[int] = None,
-        # planning
         # architecture
         episodic: bool = False,
         termination_coef: float = 1.0,
-        # optimization
         # Dict-obs (pixel) encoder config -- ignored for Box observations.
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         image_augmentation_seed: Optional[int] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: TDMPC2Params | None = None,
+        run: OffPolicyRun | None = None,
         **overrides: Any,
     ) -> None:
-        # Computed before super().__init__() -- both feed OffPolicyAlgorithm
-        # constructor kwargs (gamma, learning_starts) below.
-        params = resolve_params(self.params_class, params, overrides)
-        tau = params.tau
-        discount_denom = params.discount_denom
-        discount_min = params.discount_min
-        discount_max = params.discount_max
-        discount = _compute_discount(episode_length, discount_denom, discount_min, discount_max)
-        learning_starts = (
-            seed_steps if seed_steps is not None else max(1_000, 5 * episode_length)
+        params, run = self._resolve_inputs(params, run, overrides)
+        discount = _compute_discount(
+            episode_length, params.discount_denom, params.discount_min, params.discount_max
         )
-
-        super().__init__(
-            env=env,
-            eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
+        input_params = params
+        # The discount follows the episode length, learning starts after seed_steps, and
+        # exactly one gradient step follows each env step (upstream semantics) --
+        # num_envs == 1 asserted below, so steps_per_env == grad_steps_per_iteration == 1.
+        params = dataclasses.replace(
+            params,
             gamma=discount,
-            tau=tau,
-            # Exactly one gradient step per env step past learning_starts
-            # (upstream semantics) -- num_envs == 1 asserted below, so
-            # steps_per_env == grad_steps_per_iteration == 1.
+            learning_starts=seed_steps if seed_steps is not None else max(1_000, 5 * episode_length),
             training_freq=1,
             utd=1,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+            bootstrap_at_done="truncated",
         )
+        super().__init__(env, eval_env, logger=logger, params=params, run=run)
         self._bind_params(params)
+        self.params = input_params
 
         if self.env.num_envs != 1:
             raise ValueError(

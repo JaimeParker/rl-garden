@@ -32,6 +32,7 @@ from rl_garden.common.cli_args import ObservationArgs
 from rl_garden.training.offline.args import ConsistencyDistillBCTrainingArgs
 from rl_garden.hyperparameters import params_kwargs
 from rl_garden.hyperparameters.consistency_distill_bc import ConsistencyDistillBCParams
+from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
 from rl_garden.training.offline.registry import registry
 
 
@@ -72,21 +73,15 @@ def build_consistency_distill_bc(
     net_cls, net_kwargs = diffusion_net(args)
     kwargs = {
         **params_kwargs(args, ConsistencyDistillBCParams),
+        **run_kwargs(args, OfflineRun, checkpoint_dir=None, eval_freq=0,
+                     save_replay_buffer=False),
         "env": env_spec,
         "dataset_path": args.dataset_path,
         "bc_checkpoint": args.bc_checkpoint,
         "net_cls": net_cls,
         "net_kwargs": net_kwargs,
-        "batch_size": args.batch_size,
         "num_traj": args.offline_num_traj,
-        "seed": args.seed,
-        "device": args.device,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
-        "checkpoint_dir": None,
-        "checkpoint_freq": args.checkpoint_freq,
-        "save_final_checkpoint": args.save_final_checkpoint,
     }
     return construct_agent(algorithm_cls, **{**kwargs, **extra_kwargs})
 

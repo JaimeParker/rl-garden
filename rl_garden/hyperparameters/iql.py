@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams, OffPolicyParams, OffPolicyRun, loop_field
 from rl_garden.hyperparameters.shared import (
     OfflineDeterministicActorCriticArgs,
     OfflineOptimizationArgs,
@@ -12,7 +13,7 @@ from rl_garden.networks.mlp import KernelInit
 
 
 @dataclass
-class IQLParams(OfflineDeterministicActorCriticArgs, OfflineOptimizationArgs):
+class IQLCoreParams(OfflineDeterministicActorCriticArgs, OfflineOptimizationArgs):
     """Defaults of the shared expectile-value and advantage-weighted actor core."""
 
     # Network weight initialization.
@@ -68,3 +69,26 @@ class IQLParams(OfflineDeterministicActorCriticArgs, OfflineOptimizationArgs):
 
     # Gaussian standard-deviation parameterization.
     std_parameterization: Literal["exp", "uniform"] = "exp"
+
+
+@dataclass
+class IQLParams(IQLCoreParams, OfflineParams):
+    """Offline IQL: its loop defaults come only from OfflineParams."""
+
+
+@dataclass
+class Off2OnIQLParams(IQLCoreParams, OffPolicyParams):
+    """Rollout IQL: explicit differences from the off-policy loop defaults."""
+
+    batch_size: int = loop_field(256)
+    gamma: float = loop_field(0.99)
+    tau: float = loop_field(IQLCoreParams.tau)
+    utd: float = loop_field(1.0)
+
+
+@dataclass
+class Off2OnIQLRun(OffPolicyRun):
+    """Off2OnIQL evaluates over a fixed episode count when one is given."""
+
+    # Completed episodes per evaluation; None evaluates for num_eval_steps.
+    num_eval_episodes: Optional[int] = None

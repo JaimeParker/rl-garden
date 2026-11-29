@@ -23,9 +23,14 @@ sparse_reward_mc: true
 sparse_negative_reward: -5.0
 success_threshold: 0.5
 
-hidden_dim: 512
-actor_hidden_layers: 2
-critic_hidden_layers: 3
+net_arch:
+  pi:
+  - 512
+  - 512
+  qf:
+  - 512
+  - 512
+  - 512
 std_parameterization: exp
 kernel_init: orthogonal_near_zero_output
 

@@ -14,7 +14,9 @@ from typing import Literal
 
 from rl_garden.common.cli_args import PolicyModuleArgs
 from rl_garden.common.env_args import EnvBackendArgs
-from rl_garden.hyperparameters.cql import Off2OnCalQLParams
+from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.cql import CalQLRolloutRun, Off2OnCalQLParams
+from rl_garden.hyperparameters.loop import run_kwargs
 from rl_garden.training.off2on.args import (
     VisionWSRLTrainingArgs,
     initial_training_phase_from_args,
@@ -30,13 +32,14 @@ class CalQLOff2OnArgs(Off2OnCalQLParams, VisionWSRLTrainingArgs, PolicyModuleArg
     Dict/RGBD observations.
     """
 
+    # Image-observation replay defaults of the Cal-QL off2on recipe.
+    buffer_size: int = 200_000
+    batch_size: int = 512
+    utd: float = 0.25
+
     warmup_steps: int = 0
     online_replay_mode: Literal["empty", "append", "mixed"] = "mixed"
     offline_data_ratio: float | str = "auto"
-    # Cal-QL uses two hidden layers when net_arch is None.
-    hidden_dim: int = 256
-    actor_hidden_layers: int = 2
-    critic_hidden_layers: int = 2
 
     bootstrap_at_done: Literal["always", "never", "truncated"] = "truncated"
     online_episodes_per_iteration: int | None = None
@@ -61,46 +64,19 @@ def build_calql(args: CalQLOff2OnArgs, env, eval_env, logger, checkpoint_dir):
     if args.encoder_sharing is not None:
         image_kwargs["encoder_sharing"] = args.encoder_sharing
 
-    from rl_garden.hyperparameters import params_kwargs
-
-    net_arch = args.net_arch if args.net_arch is not None else {
-        "pi": [args.hidden_dim] * args.actor_hidden_layers,
-        "qf": [args.hidden_dim] * args.critic_hidden_layers,
-    }
-
-    learning_kwargs = params_kwargs(args, Off2OnCalQLParams)
-    learning_kwargs["net_arch"] = net_arch
-
     agent = construct_agent(
         Off2OnCalQL,
-        **learning_kwargs,
+        **params_kwargs(args, Off2OnCalQLParams),
+        **run_kwargs(args, CalQLRolloutRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        learning_starts=args.learning_starts,
-        batch_size=args.batch_size,
-        gamma=args.gamma,
-        training_freq=args.training_freq,
-        utd=args.utd,
-        bootstrap_at_done=args.bootstrap_at_done,
         online_episodes_per_iteration=args.online_episodes_per_iteration,
         stats_window_size=args.stats_window_size,
         use_compile=args.use_compile,
         compile_mode=args.compile_mode,
         initial_training_phase=initial_training_phase_from_args(args),
         offline_sampling=args.offline_sampling,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        num_eval_episodes=args.num_eval_episodes,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
         **policy_module_kwargs(args),
     )

@@ -24,8 +24,7 @@ from rl_garden.common.logger import Logger
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.schedules import schedule
 from rl_garden.common.utils import polyak_update
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.ddpg import DDPGParams
+from rl_garden.hyperparameters.ddpg import DDPGParams, DDPGRun
 from rl_garden.encoders.config import EncoderConfig
 from rl_garden.observations import ObsGroups
 from rl_garden.observations.schema import ObservationContractError
@@ -63,6 +62,7 @@ class DDPG(OffPolicyAlgorithm):
     """
 
     params_class = DDPGParams
+    run_class = DDPGRun
 
     _compatible_checkpoint_algorithms = ("DDPG",)
 
@@ -71,47 +71,30 @@ class DDPG(OffPolicyAlgorithm):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        learning_starts: int = 4_000,
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        training_freq: int = 32,
-        utd: float = 0.5,
-        bootstrap_at_done: str = "truncated",
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         encoder_sharing: Optional[EncoderSharing] = None,
         image_augmentation_seed: Optional[int] = None,
         policy_kwargs: Optional[dict[str, Any]] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 10_000,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         mmap_dir: Optional[str | Path] = None,
         mmap_mode: Literal["create", "open"] = "create",
         replay_lazy_next_obs: bool = False,
         replay_pin_sampled_batch: bool = False,
         params: Optional[DDPGParams] = None,
+        run: Optional[DDPGRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
-        if mmap_dir is not None and save_replay_buffer:
+        params, run = self._resolve_inputs(params, run, overrides)
+        if mmap_dir is not None and run.save_replay_buffer:
             raise ValueError(
                 "mmap replay buffers cannot be embedded in replay checkpoints; "
                 "set save_replay_buffer=False"
             )
         if replay_lazy_next_obs and mmap_dir is not None:
             raise ValueError("lazy next_obs replay is not supported with mmap_dir")
-        if replay_lazy_next_obs and save_replay_buffer:
+        if replay_lazy_next_obs and run.save_replay_buffer:
             raise ValueError(
                 "lazy next_obs replay cannot be embedded in replay checkpoints; "
                 "set save_replay_buffer=False"
@@ -121,28 +104,11 @@ class DDPG(OffPolicyAlgorithm):
                 "replay_pin_sampled_batch currently requires replay_lazy_next_obs"
             )
         super().__init__(
+            params=params,
+            run=run,
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=params.tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
-            seed=seed,
-            device=device,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
         )
         self._bind_params(params)
 

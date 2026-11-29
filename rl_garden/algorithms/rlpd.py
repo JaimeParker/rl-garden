@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import RLPDParams
 from rl_garden.algorithms.sac import SAC
 from rl_garden.buffers.prior_data_replay import PriorDataReplayMixin
@@ -42,13 +42,17 @@ class RLPD(PriorDataReplayMixin, SAC):
         eval_env: Optional[Any] = None,
         *,
         critic_backbone_type: Optional[BackboneType] = None,
-        params: RLPDParams | None = None,
+        params: Optional[RLPDParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **sac_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: sac_kwargs.pop(name) for name in tuple(sac_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         actor_dropout_rate = params.actor_dropout_rate
         critic_dropout_rate = params.critic_dropout_rate
         kernel_init = params.kernel_init
@@ -73,6 +77,7 @@ class RLPD(PriorDataReplayMixin, SAC):
             eval_env,
             critic_backbone_type=critic_backbone_type,
             params=params,
+            run=run,
             **sac_kwargs,
         )
 

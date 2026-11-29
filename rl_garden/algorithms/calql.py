@@ -22,8 +22,8 @@ from rl_garden.buffers.mc_buffer import MCReplayBuffer
 from rl_garden.buffers.sarsa_buffer import SarsaMCReplayBuffer
 from rl_garden.common.optim import make_optimizer
 from rl_garden.networks.value import ScalarQNetwork
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.cql import CalQLParams, WSRLParams
+from rl_garden.hyperparameters.cql import CalQLCoreParams, CalQLParams, CalQLRolloutRun, WSRLParams
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.observations import ObservationSchema, normalize_observation_space
 from rl_garden.observations.schema import ObservationContractError
 
@@ -31,7 +31,7 @@ from rl_garden.observations.schema import ObservationContractError
 class CalQLCore:
     """Shared Cal-QL replay and lower-bound behavior."""
 
-    def _init_calql_params(self, *, params: CalQLParams) -> None:
+    def _init_calql_params(self, *, params: CalQLCoreParams) -> None:
         self.use_calql = params.use_calql
         self.calql_bound_random_actions = params.calql_bound_random_actions
         self.sparse_reward_mc = params.sparse_reward_mc
@@ -41,7 +41,7 @@ class CalQLCore:
         self.sarsa_hidden_dims = tuple(params.sarsa_hidden_dims)
         self.sarsa_lr = params.sarsa_lr
 
-    def _bind_params(self, params: CalQLParams) -> None:
+    def _bind_params(self, params: CalQLCoreParams) -> None:
         super()._bind_params(params)
         self.sarsa_hidden_dims = tuple(params.sarsa_hidden_dims)
 
@@ -212,6 +212,9 @@ class _CalQLRolloutTrainingShell(Off2OnReplayMixin, CalQLCore, _CQLRolloutTraini
     """
 
     params_class = WSRLParams
+    # num_eval_episodes None keeps OffPolicyAlgorithm's step-capped _evaluate;
+    # a count switches this shell to exact-episode-count evaluation.
+    run_class = CalQLRolloutRun
 
     def __init__(
         self,
@@ -219,22 +222,22 @@ class _CalQLRolloutTrainingShell(Off2OnReplayMixin, CalQLCore, _CQLRolloutTraini
         eval_env: Any = None,
         *,
         offline_sampling: Literal['with_replace', 'without_replace'] = 'with_replace',
-        num_eval_episodes: Optional[int] = None,
         params: WSRLParams | None = None,
+        run: CalQLRolloutRun | None = None,
         **kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: kwargs.pop(name) for name in tuple(kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         self._init_calql_params(params=params)
-        super().__init__(env=env, eval_env=eval_env, params=params, **kwargs)
+        super().__init__(env=env, eval_env=eval_env, params=params, run=run, **kwargs)
         self.use_calql = params.use_calql
         self.online_cql_alpha = params.online_cql_alpha
         self.online_use_cql_loss = params.online_use_cql_loss
-        # None preserves OffPolicyAlgorithm's step-capped _evaluate default;
-        # set it to switch this shell to exact-episode-count evaluation.
-        self.num_eval_episodes = num_eval_episodes
         self._init_off2on_params(offline_sampling=offline_sampling)
 
     def _evaluate(self) -> dict[str, float]:
@@ -395,12 +398,16 @@ class CalQL(CalQLCore, CQL):
         env: Any,
         *,
         params: CalQLParams | None = None,
+        run: OfflineRun | None = None,
         **kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: kwargs.pop(name) for name in tuple(kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         self._init_calql_params(params=params)
-        super().__init__(env=env, params=params, **kwargs)
+        super().__init__(env=env, params=params, run=run, **kwargs)
         self.use_calql = params.use_calql

@@ -6,6 +6,7 @@ import dataclasses
 import time
 from abc import abstractmethod
 from collections import defaultdict
+from dataclasses import fields
 from typing import Any, Optional
 
 import torch
@@ -14,6 +15,7 @@ from rl_garden.algorithms.base_algorithm import BaseAlgorithm
 from rl_garden.buffers.rollout_buffer import RolloutBuffer
 from rl_garden.common.eval_metrics import masked_episode_metrics
 from rl_garden.common.logger import Logger
+from rl_garden.hyperparameters.loop import OnPolicyParams, OnPolicyRun
 
 
 @dataclasses.dataclass(slots=True)
@@ -33,46 +35,43 @@ class RolloutStats:
 class OnPolicyAlgorithm(BaseAlgorithm):
     """Base class for PPO-style rollout/update algorithms."""
 
+    params_class = OnPolicyParams
+    run_class = OnPolicyRun
     rollout_buffer: RolloutBuffer
 
     def __init__(
         self,
         env: Any,
         eval_env: Optional[Any] = None,
-        num_steps: int = 50,
-        gamma: float = 0.8,
-        gae_lambda: float = 0.9,
-        seed: int = 1,
-        device: str | torch.device = "auto",
+        *,
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        finite_horizon_gae: bool = False,
-        bootstrap_at_done: str = "truncated",
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_final_checkpoint: bool = True,
+        params: Optional[OnPolicyParams] = None,
+        run: Optional[OnPolicyRun] = None,
+        **overrides: Any,
     ) -> None:
+        params, run = self._resolve_inputs(params, run, overrides)
+        num_steps = params.num_steps
+        gamma = params.gamma
+        gae_lambda = params.gae_lambda
+        finite_horizon_gae = params.finite_horizon_gae
+        bootstrap_at_done = params.bootstrap_at_done
         super().__init__(
-            env=env, eval_env=eval_env, seed=seed, device=device, logger=logger
+            env=env, eval_env=eval_env, seed=run.seed, device=run.device, logger=logger
         )
         if num_steps <= 0:
             raise ValueError(f"num_steps must be positive, got {num_steps}.")
         assert bootstrap_at_done in ("always", "never", "truncated"), bootstrap_at_done
+        if self.params is None:
+            # A subclass with nothing of its own to set up has not bound its schema.
+            self._bind_params(params)
+        for field in fields(self.run_class):
+            if field.name not in {"seed", "device"}:
+                setattr(self, field.name, getattr(run, field.name))
         self.bootstrap_at_done = bootstrap_at_done
         self.num_steps = num_steps
         self.gamma = gamma
         self.gae_lambda = gae_lambda
-        self.std_log = std_log
-        self.log_freq = log_freq
-        self.eval_freq = eval_freq
-        self.num_eval_steps = num_eval_steps
         self.finite_horizon_gae = finite_horizon_gae
-        self.checkpoint_dir = checkpoint_dir
-        self.checkpoint_freq = checkpoint_freq
-        self.save_final_checkpoint = save_final_checkpoint
         self.num_envs = env.num_envs
         self.batch_size = self.num_steps * self.num_envs
 

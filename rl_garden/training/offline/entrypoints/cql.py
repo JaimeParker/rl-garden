@@ -1,15 +1,15 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Optional
 
 from rl_garden.common.cli_args import PolicyModuleArgs
 from rl_garden.hyperparameters.cql import CQLParams
+from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
 from rl_garden.training.offline.args import (
     OfflineCommonArgs,
     OfflineCompileArgs,
     OfflineCQLArgs,
-    OfflineSACNetworkArgs,
 )
 from rl_garden.training.offline.registry import registry
 
@@ -21,12 +21,15 @@ if TYPE_CHECKING:
 @dataclass
 class CQLArgs(
     OfflineCommonArgs,
-    OfflineSACNetworkArgs,
     OfflineCompileArgs,
     OfflineCQLArgs,
     PolicyModuleArgs,
 ):
     """Conservative Q-learning offline pretraining."""
+
+    net_arch: Optional[tuple[int, ...] | dict[str, tuple[int, ...]]] = field(
+        default_factory=lambda: {"pi": (256, 256), "qf": (256, 256, 256, 256)}
+    )
 
     gamma: float = 0.99
     utd: float = 1.0
@@ -34,7 +37,7 @@ class CQLArgs(
 
 def _cql_kwargs(
     args: Any, env_spec: OfflineEnvSpec, logger: Logger, eval_env: Any = None,
-    *, params_class: type = CQLParams,
+    *, params_class: type = CQLParams, run_class: type = OfflineRun,
 ) -> dict:
     from rl_garden.common.cli_args import (
         policy_module_kwargs,
@@ -44,33 +47,19 @@ def _cql_kwargs(
 
     from rl_garden.hyperparameters import params_kwargs
 
-    net_arch = args.net_arch if args.net_arch is not None else {
-        "pi": [args.hidden_dim] * args.actor_hidden_layers,
-        "qf": [args.hidden_dim] * args.critic_hidden_layers,
-    }
     kwargs = {
         **params_kwargs(args, params_class),
+        **run_kwargs(args, run_class, checkpoint_dir=None, checkpoint_freq=0,
+                     save_final_checkpoint=False,
+                     eval_freq=args.eval_freq if eval_env is not None else 0),
         "env": env_spec,
-        "buffer_size": args.buffer_size,
-        "buffer_device": args.buffer_device,
-        "batch_size": args.batch_size,
-        "gamma": args.gamma,
+        # Plain keywords where a schema lacks them: WSRL's offline_sampling, CQL's utd.
         "offline_sampling": args.offline_sampling,
         "utd": args.utd,
         "use_compile": args.use_compile,
         "compile_mode": args.compile_mode,
-        "net_arch": net_arch,
-        "seed": args.seed,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
         "eval_env": eval_env,
-        "eval_freq": args.eval_freq if eval_env is not None else 0,
-        "num_eval_steps": args.num_eval_steps,
-        "checkpoint_dir": None,
-        "checkpoint_freq": 0,
-        "save_replay_buffer": args.save_replay_buffer,
-        "save_final_checkpoint": False,
         "encoder_config": args.encoder if args.obs.is_visual else None,
         "obs_groups": resolve_obs_groups_config(args),
         "critic_encoder_config": resolve_critic_encoder_config(args),

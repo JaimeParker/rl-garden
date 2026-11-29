@@ -8,6 +8,7 @@ or in another package) builds its agent from them.
 from __future__ import annotations
 
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.loop import OnPolicyRun, run_kwargs
 from rl_garden.hyperparameters.ppo import PPOParams
 
 from collections.abc import Callable
@@ -62,26 +63,14 @@ def ppo_common_kwargs(
 
     return dict(
         **params_kwargs(args, params_class),
+        **run_kwargs(args, OnPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
-        num_steps=args.num_steps,
-        gamma=args.gamma,
-        gae_lambda=args.gae_lambda,
-        finite_horizon_gae=args.finite_horizon_gae,
-        bootstrap_at_done=args.bootstrap_at_done,
         decision_level=args.decision_level,
         per_step_critic=args.per_step_critic,
         policy_graph=optional_graph_source(args.policy_graph),
         **policy_module_kwargs(args),
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
     )
 

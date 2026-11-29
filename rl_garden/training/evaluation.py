@@ -475,20 +475,23 @@ def _load_training_args(
     eval_args: EvalCheckpointArgs,
     checkpoint: Mapping[str, Any],
 ) -> Any:
+    from rl_garden.training.stored_config import translate_stored_inputs
+
     registry = _registry_for_phase(phase)
     entry = registry.entries()[algorithm]
     args = entry.args_cls()
 
     config = _run_config(eval_args, checkpoint)
     if config is not None:
-        _apply_mapping_to_args(args, _config_args(config))
+        _apply_mapping_to_args(
+            args, translate_stored_inputs(_config_args(config), phase=phase, algorithm=algorithm)
+        )
         _apply_mapping_to_args(args, _config_backend_section(config))
 
     metadata = checkpoint.get("metadata", {})
     hyperparameters = metadata.get("hyperparameters", {})
     if isinstance(hyperparameters, Mapping):
         _apply_mapping_to_args(args, hyperparameters)
-        _apply_recorded_net_arch(args, hyperparameters)
         _log_restored_policy_modules(args, hyperparameters)
 
     buffer_size = _evaluation_buffer_size(args, eval_args)
@@ -627,27 +630,6 @@ def _require_environment_fields(
     ]
     if names:
         raise SystemExit(f"The run's environment needs {_where_to_give(names, eval_args)}")
-
-
-def _apply_recorded_net_arch(args: Any, hyperparameters: Mapping[str, Any]) -> None:
-    """The CQL family's builders make ``net_arch`` from a width and two depths:
-    set those fields to the recorded networks'."""
-    net_arch = hyperparameters.get("net_arch")
-    if "use_cql_loss" not in hyperparameters or net_arch is None:
-        return
-    if not isinstance(net_arch, Mapping):
-        net_arch = {"pi": net_arch, "qf": net_arch}
-    actor, critic = net_arch.get("pi"), net_arch.get("qf")
-    if not actor or not critic or len({*actor, *critic}) != 1:
-        return
-    _apply_mapping_to_args(
-        args,
-        {
-            "hidden_dim": actor[0],
-            "actor_hidden_layers": len(actor),
-            "critic_hidden_layers": len(critic),
-        },
-    )
 
 
 def _reject_other_net_arch(agent: Any, hyperparameters: Mapping[str, Any]) -> None:

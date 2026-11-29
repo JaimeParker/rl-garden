@@ -77,7 +77,7 @@ from typing import Any, Optional
 import numpy as np
 import torch
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import ACRLPDParams
 from rl_garden.algorithms.chunked_rollout import ChunkedRolloutMixin
 from rl_garden.algorithms.rlpd import RLPD
@@ -239,13 +239,17 @@ class ACRLPD(ChunkedRolloutMixin, ACRLPDCore, RLPD):
         eval_env: Optional[Any] = None,
         *,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
-        params: ACRLPDParams | None = None,
+        params: Optional[ACRLPDParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **rlpd_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: rlpd_kwargs.pop(name) for name in tuple(rlpd_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         horizon_length = params.horizon_length
         target_entropy_multiplier = params.target_entropy_multiplier
         target_entropy = params.target_entropy
@@ -274,6 +278,7 @@ class ACRLPD(ChunkedRolloutMixin, ACRLPDCore, RLPD):
             env,
             eval_env,
             params=params,
+            run=run,
             **rlpd_kwargs,
         )
         self.params = input_params

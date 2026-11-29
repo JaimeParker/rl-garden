@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Optional
 
-from rl_garden.hyperparameters.cql import WSRLParams
+from rl_garden.hyperparameters.cql import CalQLRolloutRun, WSRLParams
 
 from rl_garden.training.offline.args import OfflineWSRLArgs
 from rl_garden.training.offline.entrypoints.calql import CalQLArgs
@@ -19,16 +19,22 @@ if TYPE_CHECKING:
 class WSRLOfflineArgs(CalQLArgs, OfflineWSRLArgs):
     """WSRL-compatible offline checkpoint pretraining."""
 
+    net_arch: Optional[tuple[int, ...] | dict[str, tuple[int, ...]]] = field(
+        default_factory=lambda: {"pi": (256, 256), "qf": (256, 256, 256, 256)}
+    )
+
+    # Offline pretraining updates from the first step; the rollout schema waits 4000.
+    learning_starts: int = 0
+    # The offline CQL entry and the rollout schema both declare these, with other defaults.
+    gamma: float = 0.99
+    utd: float = 1.0
+
 
 def _wsrl_kwargs(
     args: Any, env_spec: OfflineEnvSpec, logger: Logger, eval_env: Any = None
 ) -> dict:
-    kwargs = _cql_kwargs(args, env_spec, logger, eval_env, params_class=WSRLParams)
-    kwargs.update(
-        learning_starts=0,
-        training_freq=args.training_freq,
-    )
-    return kwargs
+    return _cql_kwargs(args, env_spec, logger, eval_env,
+                       params_class=WSRLParams, run_class=CalQLRolloutRun)
 
 
 def build_wsrl(args, env_spec, logger, eval_env=None):

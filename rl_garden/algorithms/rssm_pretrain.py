@@ -61,8 +61,8 @@ from rl_garden.algorithms.offline_model_based import OfflineModelBasedAlgorithm
 from rl_garden.buffers.sequence_dataset import MmapSequenceDataset, infer_sequence_dataset_spec, load_sequence_dataset
 from rl_garden.buffers.sequence_replay_buffer import SequenceReplayBuffer
 from rl_garden.common.logger import Logger
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.dreamer import RSSMPretrainParams
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.observations import normalize_observation_space
 from rl_garden.observations.schema import ObservationSchema
 from rl_garden.policies.dreamer_policy import DreamerPolicy
@@ -122,23 +122,15 @@ class RSSMPretrain(OfflineModelBasedAlgorithm):
         *,
         dataset_dir: str | Path,
         dataset_backend: Literal["mmap", "buffer"] = "mmap",
-        batch_size: int = 32,
         compute_dtype: Literal["float32", "bfloat16"] = "bfloat16",
-        buffer_device: str = "cuda",
         # Test-only escape hatch: replaces the resolved size row entirely.
         rssm_size: Optional[RSSMSize] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_final_checkpoint: bool = True,
         params: Optional[RSSMPretrainParams] = None,
+        run: Optional[OfflineRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         size = params.size
         deter = params.deter
         hidden = params.hidden
@@ -149,24 +141,17 @@ class RSSMPretrain(OfflineModelBasedAlgorithm):
             raise ValueError(f"dataset_backend must be 'mmap' or 'buffer', got {dataset_backend!r}.")
         if not isinstance(env.single_action_space, spaces.Box):
             raise NotImplementedError(f"{type(self).__name__} needs a Box action space.")
-        super().__init__(
-            env=env,
-            buffer_size=0,
-            buffer_device=buffer_device,
-            batch_size=batch_size,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=0,
-            eval_env=None,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=False,
-            save_final_checkpoint=save_final_checkpoint,
+        input_params = params
+        # _setup_model sizes the buffer from the dataset; reward-free training reads no
+        # discount, and the window sampler does not read offline_sampling.
+        params = dataclasses.replace(params, buffer_size=0, gamma=0.99, offline_sampling="with_replace")
+        # Nothing is evaluated, and the dataset is re-read rather than checkpointed.
+        run = dataclasses.replace(
+            run, eval_freq=0, num_eval_steps=50, num_eval_episodes=100, save_replay_buffer=False
         )
+        super().__init__(env, eval_env=None, logger=logger, params=params, run=run)
         self._bind_params(params)
+        self.params = input_params
         self.dataset_dir = str(dataset_dir)
         self.dataset_backend = dataset_backend
         self.rssm_size = rssm_size or resolve_rssm_size(

@@ -2,11 +2,18 @@
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OffPolicyParams, OffPolicyRun, loop_field
+
 
 @dataclass
-class SuperMimicParams:
-    """Constructor settings for SuperMimic."""
+class SuperMimicParams(OffPolicyParams):
+    """Constructor settings for SuperMimic. ``buffer_size=None`` stores 1000 rows
+    per environment and ``learning_starts=None`` waits ``(wm_window + 2)`` steps per
+    environment."""
 
+    buffer_size: Optional[int] = loop_field(None)
+    gamma: float = loop_field(0.99)
+    learning_starts: Optional[int] = loop_field(None)
     heads: Literal['learned', 'analytic'] = 'learned'
     replay_ratio: Optional[float] = 16.0
     wm_hidden_dims: tuple[int, ...] = (2048, 2048, 2048)
@@ -35,3 +42,11 @@ class SuperMimicParams:
     action_noise_std: float = 0.1
     obs_history_len: int = 1
     warmup_updates: int = 0
+
+
+@dataclass
+class SuperMimicRun(OffPolicyRun):
+    """Run settings of SuperMimic: no periodic evaluation by default."""
+
+    eval_freq: int = 0
+    num_eval_steps: int = 1_000

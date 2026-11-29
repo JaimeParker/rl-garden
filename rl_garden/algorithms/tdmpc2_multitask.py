@@ -25,12 +25,13 @@ Scope for this port (see the brainstorming session this was planned from):
 """
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
 import torch
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.hyperparameters.tdmpc2 import TDMPC2MultitaskParams
 from rl_garden.algorithms.offline import OfflineEnvSpec
 from rl_garden.algorithms.offline_model_based import OfflineModelBasedAlgorithm
@@ -63,45 +64,30 @@ class TDMPC2Multitask(TDMPC2Core, OfflineModelBasedAlgorithm):
         episode_lengths: Sequence[int],
         mmap_dir: str | Path,
         mmap_mode: MmapMode = "create",
-        buffer_size: int = 1_000_000,
-        batch_size: int = 256,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         params: TDMPC2MultitaskParams | None = None,
+        run: OfflineRun | None = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         if not (len(tasks) == len(obs_dims) == len(action_dims) == len(episode_lengths)):
             raise ValueError(
                 "tasks/obs_dims/action_dims/episode_lengths must all have the "
                 f"same length, got {len(tasks)}/{len(obs_dims)}/{len(action_dims)}/"
                 f"{len(episode_lengths)}."
             )
-        super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device="cpu",  # MmapMultitaskEpisodeBuffer is always CPU-backed.
-            batch_size=batch_size,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=0,  # v1 has no multitask eval path; see module docstring.
-            eval_env=None,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
+        input_params = params
+        # Per-task discounts come from the episode lengths (_setup_model); the episode
+        # sampler does not read offline_sampling.
+        params = dataclasses.replace(params, gamma=0.99, offline_sampling="with_replace")
+        # MmapMultitaskEpisodeBuffer is always CPU-backed; v1 has no multitask eval path
+        # (see module docstring).
+        run = dataclasses.replace(
+            run, buffer_device="cpu", eval_freq=0, num_eval_steps=50, num_eval_episodes=100
         )
+        super().__init__(env, eval_env=None, logger=logger, params=params, run=run)
         self._bind_params(params)
+        self.params = input_params
         self.tasks = list(tasks)
         self.obs_dims = list(obs_dims)
         self.action_dims = list(action_dims)

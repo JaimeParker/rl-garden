@@ -45,7 +45,7 @@ Train SAC on Pendulum on the CPU (the quickstart run):
 rl-garden-train-online sac --env-backend gymnasium --env-id Pendulum-v1 \
   --num-envs 1 --num-eval-envs 1 --gymnasium.device cpu --buffer-device cpu \
   --total-timesteps 2000 --learning-starts 100 --training-freq 4 --batch-size 64 \
-  --buffer-size 10000 --hidden-dim 64 --gamma 0.99 --eval-freq 0 --log-freq 500 \
+  --buffer-size 10000 --net-arch 64 64 64 --gamma 0.99 --eval-freq 0 --log-freq 500 \
   --no-capture-video --exp-name sac-pendulum
 ```
 

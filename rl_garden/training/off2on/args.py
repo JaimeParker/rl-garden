@@ -1,10 +1,12 @@
 """CLI argument dataclasses for offline-to-online training.
 
-``Off2OnCommonArgs`` holds orchestration/training fields generic across any
-off2on algorithm family (Cal-QL and IQL today). ``CQLOff2OnArgs`` holds
-CQL/Cal-QL-only hyperparameters. ``WSRLTrainingArgs`` composes both (kept as
-one name/field-set for backward compat with ``off2on/entrypoints/wsrl.py``/
-``off2on/entrypoints/calql.py``, which reference it unchanged).
+``Off2OnRunArgs`` holds the run settings every off2on entry shares.
+``Off2OnCommonArgs`` adds the off2on loop and the shared actor, critic and
+optimizer flags; the IQL, AWAC and SPOT entries build on it.
+``FQLTrainingArgs`` and ``ValueFlowsTrainingArgs`` serve the FQL family.
+``CQLOff2OnArgs`` holds the CQL/Cal-QL rollout hyperparameters, and
+``WSRLTrainingArgs`` composes them with the run settings for the ``wsrl`` and
+``calql`` entries (through ``VisionWSRLTrainingArgs``).
 """
 from __future__ import annotations
 
@@ -15,9 +17,9 @@ import warnings
 from rl_garden.common.cli_args import CheckpointArgs, ObservationArgs
 from rl_garden.common.env_args import EnvRunArgs
 from rl_garden.common.training_phase import InitialTrainingPhase
-from rl_garden.training.offline.args import OfflineIQLArgs
 from rl_garden.hyperparameters.awac import AWACParams
 from rl_garden.hyperparameters.cql import WSRLParams
+from rl_garden.hyperparameters.iql import Off2OnIQLParams
 from rl_garden.hyperparameters.spot import Off2OnSPOTParams
 from rl_garden.hyperparameters.shared import (
     Off2OnLoopArgs as Off2OnLoopArgs,
@@ -129,9 +131,12 @@ class VisionWSRLTrainingArgs(WSRLTrainingArgs, ObservationArgs):
 
 
 @dataclass
-class IQLOff2OnTrainingArgs(Off2OnCommonArgs, OfflineIQLArgs):
-    """IQL off2on args: ``Off2OnCommonArgs`` + IQL-specific hyperparameters
-    (reused from ``rl_garden.training.offline.args``)."""
+class IQLOff2OnTrainingArgs(Off2OnCommonArgs, Off2OnIQLParams):
+    """IQL off2on args: ``Off2OnCommonArgs`` + the rollout IQL hyperparameters."""
+
+    # Both bases declare these; the off-policy loop schema's own defaults differ.
+    gamma: float = 0.99
+    tau: float = 0.005
 
 
 @dataclass

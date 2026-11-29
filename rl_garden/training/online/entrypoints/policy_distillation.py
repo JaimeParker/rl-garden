@@ -13,6 +13,8 @@ below, not a redesign.
 from __future__ import annotations
 
 from rl_garden.hyperparameters import params_kwargs
+from rl_garden.hyperparameters.policy_distillation import PolicyDistillationParams
+from rl_garden.hyperparameters.loop import OnPolicyRun, run_kwargs
 
 from typing import Any, Optional
 
@@ -75,29 +77,20 @@ def build_policy_distillation(args, env, eval_env, logger, checkpoint_dir):
         )
 
     teacher_policy = None if evaluating else _build_teacher_policy(args, env)
-    parameter_kwargs = params_kwargs(args, PolicyDistillation.params_class)
+    parameter_kwargs = params_kwargs(args, PolicyDistillationParams)
     parameter_kwargs.pop("net_arch")
     agent = construct_agent(
         PolicyDistillation,
         **parameter_kwargs,
+        **run_kwargs(args, OnPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
         teacher_policy=teacher_policy,
         teacher_obs_keys=args.teacher_obs_keys,
         student_obs_keys=args.student_obs_keys,
         encoder_config=args.encoder if args.obs.is_visual else None,
-        num_steps=args.num_steps,
         net_arch=list(args.net_arch) if args.net_arch is not None else None,
-        seed=args.seed,
-        device=args.device,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
         logger=logger,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_final_checkpoint=args.save_final_checkpoint,
     )
     if args.load_checkpoint is not None:
         agent.load(args.load_checkpoint, load_replay_buffer=False)

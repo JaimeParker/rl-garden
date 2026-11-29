@@ -49,7 +49,7 @@ Train to a total budget of 200 transitions:
    CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 rl-garden-train-online sac \
      --env-backend gymnasium --env-id Pendulum-v1 --num-envs 1 \
      --num-eval-envs 1 --buffer-device cpu --buffer-size 1000 \
-     --batch-size 32 --hidden-dim 32 --learning-starts 32 \
+     --batch-size 32 --net-arch 32 32 32 --learning-starts 32 \
      --training-freq 4 --gamma 0.99 --eval-freq 0 --log-freq 100 \
      --no-capture-video --total-timesteps 200 --save-replay-buffer \
      --exp-name chapter06-save
@@ -78,7 +78,7 @@ Reconstruct the same task and architecture, then load the saved state:
    CUDA_VISIBLE_DEVICES= OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 rl-garden-train-online sac \
      --env-backend gymnasium --env-id Pendulum-v1 --num-envs 1 \
      --num-eval-envs 1 --buffer-device cpu --buffer-size 1000 \
-     --batch-size 32 --hidden-dim 32 --learning-starts 32 \
+     --batch-size 32 --net-arch 32 32 32 --learning-starts 32 \
      --training-freq 4 --gamma 0.99 --eval-freq 0 --log-freq 100 \
      --no-capture-video --total-timesteps 400 --save-replay-buffer \
      --load-checkpoint runs/chapter06-save/checkpoints/final.pt \

@@ -17,6 +17,8 @@ def _tdmpc2_env_request(args, run_name):
 
 def build_tdmpc2(args, env, eval_env, logger, checkpoint_dir):
     from rl_garden.hyperparameters import params_kwargs
+    from rl_garden.hyperparameters.loop import OffPolicyRun, run_kwargs
+    from rl_garden.hyperparameters.tdmpc2 import TDMPC2Params
     from rl_garden.common.cli_args import resolve_obs_groups_config
     from rl_garden.algorithms.tdmpc2 import TDMPC2
     from rl_garden.training.inspection import construct_agent
@@ -33,26 +35,15 @@ def build_tdmpc2(args, env, eval_env, logger, checkpoint_dir):
 
     agent = construct_agent(
         TDMPC2,
-        **params_kwargs(args, TDMPC2.params_class),
+        **params_kwargs(args, TDMPC2Params),
+        **run_kwargs(args, OffPolicyRun, checkpoint_dir=checkpoint_dir),
         env=env,
         eval_env=eval_env,
         episode_length=args.episode_length,
-        buffer_size=args.buffer_size,
-        buffer_device=args.buffer_device,
-        batch_size=args.batch_size,
         seed_steps=args.seed_steps,
         episodic=args.episodic,
         termination_coef=args.termination_coef,
-        seed=args.seed,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        eval_freq=args.eval_freq,
-        num_eval_steps=args.num_eval_steps,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
     )
     if args.load_checkpoint is not None:
@@ -92,6 +83,8 @@ class TDMPC2Args(VisionTDMPC2TrainingArgs, EnvBackendArgs):
     State-only observations by default; pass ``--obs.rgb <camera>`` for
     Dict/RGBD observations.
     """
+
+    buffer_size: int = 200_000
 
 
 def _tdmpc2_algorithm_cls() -> type:

@@ -31,7 +31,7 @@ from rl_garden.training.inspection import (
 from rl_garden.training.offline.args import A2ABCTrainingArgs
 from rl_garden.hyperparameters import params_kwargs
 from rl_garden.hyperparameters.a2a_bc import A2ABCParams
-from rl_garden.networks import Activation
+from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
 from rl_garden.training.offline.registry import registry
 
 
@@ -43,9 +43,6 @@ class A2ABCArgs(A2ABCTrainingArgs):
     required in the dataset -- ``A2ABC._setup_model`` raises ``ValueError``
     when either is missing: the state-history window is the flow's source,
     not optional."""
-
-    # None uses the older --activation-fn flag.
-    cnn_activation_fn: Optional[Activation] = None
 
     decoder_net_arch: Optional[tuple[int, ...]] = (512, 512, 512, 512)
 
@@ -84,26 +81,15 @@ def build_a2a_bc(
         algorithm_cls = A2ABC
     kwargs = {
         **params_kwargs(args, A2ABCParams),
+        **run_kwargs(args, OfflineRun, checkpoint_dir=None, eval_freq=0,
+                     save_replay_buffer=False),
         "env": env_spec,
         "dataset_path": args.dataset_path,
-        "cnn_activation_fn": (
-            args.activation_fn
-            if args.cnn_activation_fn is None
-            else args.cnn_activation_fn
-        ),
         "encoder_config": args.encoder,
         "obs_groups": resolve_obs_groups_config(args),
         "image_augmentation_seed": args.seed + 1_000_003,
-        "batch_size": args.batch_size,
         "num_traj": args.offline_num_traj,
-        "seed": args.seed,
-        "device": args.device,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
-        "checkpoint_dir": None,
-        "checkpoint_freq": args.checkpoint_freq,
-        "save_final_checkpoint": args.save_final_checkpoint,
     }
     return construct_agent(algorithm_cls, **{**kwargs, **extra_kwargs})
 

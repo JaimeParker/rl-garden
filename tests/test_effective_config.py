@@ -186,3 +186,23 @@ def test_backend_registration_rejects_pre_v2_contract():
 
     with pytest.raises(TypeError, match="api_version = 2"):
         register_env_backend("legacy_test", LegacyBackend)
+
+
+@pytest.mark.parametrize("value,expected", [
+    ({"pi": [16, 16], "qf": [32, 32, 32]}, {"pi": (16, 16), "qf": (32, 32, 32)}),
+    ([16, 16], (16, 16)),
+])
+def test_strict_mapping_accepts_network_architecture(value, expected):
+    from rl_garden.training.online.entrypoints.sac import SACArgs
+
+    args = SACArgs()
+    apply_strict_mapping(args, {"net_arch": value})
+    assert args.net_arch == expected
+
+
+@pytest.mark.parametrize("value", [{"pi": ["bad"], "qf": [16]}, {1: [16]}, {"pi": 16}])
+def test_strict_mapping_rejects_invalid_network_architecture(value):
+    from rl_garden.training.online.entrypoints.sac import SACArgs
+
+    with pytest.raises(ConfigError, match="net_arch"):
+        apply_strict_mapping(SACArgs(), {"net_arch": value})

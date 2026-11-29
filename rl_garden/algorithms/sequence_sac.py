@@ -15,11 +15,11 @@ unpacked into a ``SequenceState``).
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 import torch
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import SequenceSACParams
 from rl_garden.algorithms.sac import SAC
 from rl_garden.common.obs_utils import index_obs
@@ -46,13 +46,17 @@ class SequenceSAC(SAC):
         self,
         env: Any,
         *,
-        params: SequenceSACParams | None = None,
+        params: Optional[SequenceSACParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **sac_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: sac_kwargs.pop(name) for name in tuple(sac_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         burn_in_len = params.burn_in_len
         learning_len = params.learning_len
         forward_len = params.forward_len
@@ -63,7 +67,7 @@ class SequenceSAC(SAC):
                 f"{type(self).__name__} uses forward_len for n-step bootstrapping "
                 "(integrated with burn-in), not the flat nstep kwarg."
             )
-        utd = sac_kwargs.get("utd", 0.5)
+        utd = params.utd
         # Matches SACCore.train()'s own test for entering train_high_utd() --
         # an integer-valued float (e.g. utd=2.0) must be rejected too, not just
         # a Python int, or it silently slips into _slice_batch()'s generic
@@ -83,7 +87,7 @@ class SequenceSAC(SAC):
         self.forward_len = forward_len
         self.prio_exponent = prio_exponent
         self.importance_sampling_exponent = importance_sampling_exponent
-        super().__init__(env, params=params, **sac_kwargs)
+        super().__init__(env, params=params, run=run, **sac_kwargs)
 
     # --- subclass hooks ---
 

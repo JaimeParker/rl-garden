@@ -154,7 +154,7 @@ Lagrange multipliers — everything needed to resume.
 python examples/train_off2on.py wsrl \
     --env_id <your_env_id> \
     --load_checkpoint runs/robot_pretrain/wsrl_offline_pretrained.pt \
-    --actor_hidden_layers 2 --critic_hidden_layers 4 \
+    --net_arch pi 256 256 qf 256 256 256 256 \
     --offline_dataset /path/to/real_robot.h5 \
     --num_offline_steps 0 \
     --num_online_steps 50000 \
@@ -162,8 +162,8 @@ python examples/train_off2on.py wsrl \
     --offline_data_ratio 0.5
 ```
 
-The two hidden-layer flags are the offline entry's defaults; the off2on entry's
-are 3 and 3.
+These widths (two actor layers, four critic layers) are the offline entry's
+defaults; the off2on entry's default is three layers each.
 
 This cleanly separates the two WSRL phases across machines: the pretraining
 host needs no sim, and the deployment host runs only online fine-tuning. The
@@ -345,7 +345,7 @@ python examples/pretrain_offline.py calql \
     --cql_penalty_scale lagrange_times_alpha \
     --cql_alpha_param exp_clip --cql_alpha_lagrange_init 2.718281828459045 \
     --cql_diff_clip_mode always \
-    --actor_hidden_layers 2 --critic_hidden_layers 4 \
+    --net_arch pi 256 256 qf 256 256 256 256 \
     --n_critics 2 --critic_subsample_size 2 \
     --kernel_init orthogonal_near_zero_output \
     --policy_log_std_multiplier 1.0 --policy_log_std_offset -1.0 \
@@ -358,8 +358,7 @@ python examples/pretrain_offline.py calql \
 Same command as above, with the CORL-specific deltas from the table applied:
 
 ```bash
-    --actor_hidden_layers 3 \
-    --critic_hidden_layers 5 \
+    --net_arch pi 256 256 256 qf 256 256 256 256 256 \
     --cql_clip_diff_min -200.0
 ```
 

@@ -65,8 +65,8 @@ from rl_garden.common.logger import Logger
 from rl_garden.common.optim import make_lr_scheduler, make_optimizer
 from rl_garden.common.training_phase import InitialTrainingPhase
 from rl_garden.common.utils import polyak_update
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.fql import ACFQLParams
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.encoders.config import EncoderConfig
 from rl_garden.encoders.factory import build_observation_encoder
 from rl_garden.observations import ObsGroups, resolve_obs_groups
@@ -264,16 +264,7 @@ class _ACFQLRolloutTrainingShell(Off2OnReplayMixin, ACFQLCore, OffPolicyAlgorith
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        params: Optional[ACFQLParams] = None,
         horizon_length: int = 5,
-        buffer_size: int = 1000000,
-        buffer_device: str = 'cuda',
-        learning_starts: int = 4000,
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        training_freq: int = 64,
-        utd: float = 1.0,
-        bootstrap_at_done: str = 'truncated',
         online_episodes_per_iteration: Optional[int] = None,
         stats_window_size: Optional[int] = None,
         actor_use_group_norm: bool = False,
@@ -282,46 +273,21 @@ class _ACFQLRolloutTrainingShell(Off2OnReplayMixin, ACFQLCore, OffPolicyAlgorith
         obs_groups: Optional[ObsGroups] = None,
         critic_encoder_config: Optional[EncoderConfig] = None,
         offline_sampling: Literal['with_replace', 'without_replace'] = 'with_replace',
-        seed: int = 1,
-        device: str | torch.device = 'auto',
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
+        params: Optional[ACFQLParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
         super().__init__(
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=params.tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
+            logger=logger,
+            params=params,
+            run=run,
             online_episodes_per_iteration=online_episodes_per_iteration,
             stats_window_size=stats_window_size,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
             initial_training_phase=initial_training_phase,
         )
         self._init_acfql_params(
@@ -351,6 +317,3 @@ class ACFQL(ChunkedRolloutMixin, _ACFQLRolloutTrainingShell):
     _compatible_checkpoint_algorithms = ("ACFQL",)
 
     params_class = ACFQLParams
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)

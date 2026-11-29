@@ -55,7 +55,7 @@ CASES = [
 TRAINING = {
     "env_id": "rlg-entrypoint-build-halfcheetah-pendulum-v0",
     "training_freq": "4", "utd": "0.5", "num_steps": "8", "learning_starts": "0",
-    "vae_iterations": "2", "bc_pretrain_steps": "2", "horizon_length": "2", "hidden_layers": "2",
+    "vae_iterations": "2", "bc_pretrain_steps": "2", "horizon_length": "2",
     "num_samples": "2", "eval_freq": "0", "warmup_steps": "0",
 }
 #: Cal-QL keeps its MC buffer in "empty", which samples complete episodes only.
@@ -68,7 +68,8 @@ def _inputs(name, shared, tmp_path, with_dataset: bool = True, **values):
     inputs = {"action_low": "-2", "action_high": "2"}
     if with_dataset:
         inputs = inputs_for("off2on", name, shared, tmp_path)
-    return {**TRAINING, **inputs, **values}
+    widths = {"net_arch": "16 16"} if name in {"fql", "acfql", "fac", "fino", "floq", "value_flows"} else {}
+    return {**TRAINING, **inputs, **widths, **values}
 
 
 def _run(name, log_dir, inputs, monkeypatch, *flags: str):

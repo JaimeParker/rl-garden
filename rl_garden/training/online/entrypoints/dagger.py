@@ -85,6 +85,8 @@ def _dagger_env_request(args, run_name):
 def build_dagger(args, env, eval_env, logger, checkpoint_dir):
     from rl_garden.common.cli_args import resolve_obs_groups_config
     from rl_garden.algorithms.dagger import DAgger
+    from rl_garden.hyperparameters.dagger import DAggerParams
+    from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
     from rl_garden.training.inspection import construct_agent
 
     expert = _mock_expert_from_args(args, env.single_action_space)
@@ -92,28 +94,21 @@ def build_dagger(args, env, eval_env, logger, checkpoint_dir):
         "encoder_config": args.encoder if args.obs.is_visual else None,
         "obs_groups": resolve_obs_groups_config(args),
     }
-    policy_kwargs = params_kwargs(args, DAgger.params_class)
+    policy_kwargs = params_kwargs(args, DAggerParams)
     policy_kwargs["net_arch"] = list(args.net_arch) if args.net_arch is not None else None
     agent = construct_agent(
         DAgger,
-        **policy_kwargs,        env=env,
+        **policy_kwargs,
+        # DAgger has no evaluation loop, whatever --eval_freq says.
+        **run_kwargs(args, OfflineRun, checkpoint_dir=checkpoint_dir, eval_freq=0),
+        env=env,
         expert=expert,
         eval_env=eval_env,
         demo_buffer_size=args.demo_buffer_size,
         beta_rounds=args.beta_rounds,
         rollout_steps_per_round=args.rollout_steps_per_round,
         gradient_steps_per_round=args.gradient_steps_per_round,
-        buffer_device=args.buffer_device,
-        batch_size=args.batch_size,
-        seed=args.seed,
-        device=args.device,
         logger=logger,
-        std_log=args.std_log,
-        log_freq=args.log_freq,
-        checkpoint_dir=checkpoint_dir,
-        checkpoint_freq=args.checkpoint_freq,
-        save_replay_buffer=args.save_replay_buffer,
-        save_final_checkpoint=args.save_final_checkpoint,
         **image_kwargs,
     )
     if args.load_checkpoint is not None:

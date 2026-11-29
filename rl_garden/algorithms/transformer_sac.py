@@ -2,9 +2,9 @@
 burn-in-from-zero replay buffer -- Transformer sibling of ``RecurrentSAC``."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import TransformerSACParams
 from rl_garden.algorithms.sequence_sac import SequenceSAC
 from rl_garden.buffers.transformer_replay_buffer import TransformerReplayBuffer
@@ -32,13 +32,17 @@ class TransformerSAC(SequenceSAC):
         self,
         env: Any,
         *,
-        params: TransformerSACParams | None = None,
+        params: Optional[TransformerSACParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **sequence_sac_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: sequence_sac_kwargs.pop(name) for name in tuple(sequence_sac_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         embed_dim = params.embed_dim
         head_dim = params.head_dim
         num_heads = params.num_heads
@@ -58,7 +62,7 @@ class TransformerSAC(SequenceSAC):
         self.memory_len = memory_len
         self.dropout_rate = dropout_rate
         self.gru_bias = gru_bias
-        super().__init__(env, params=params, **sequence_sac_kwargs)
+        super().__init__(env, params=params, run=run, **sequence_sac_kwargs)
 
     def _build_sequence_encoder(self, actor_extractor) -> GTrXLLatentEncoder:
         if self.burn_in_len < self.memory_len:

@@ -12,7 +12,7 @@ import time
 import warnings
 from abc import abstractmethod
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
@@ -27,6 +27,7 @@ from rl_garden.buffers.h5_dataset import (
 )
 from rl_garden.common.eval_metrics import EVAL_METRIC_ALIASES, EVAL_METRIC_DROP
 from rl_garden.common.logger import Logger
+from rl_garden.hyperparameters.loop import OfflineParams, OfflineRun
 
 
 @dataclass
@@ -63,6 +64,8 @@ class OfflineEnvSpec:
 
 
 class OfflineRLAlgorithm(BaseAlgorithm):
+    params_class = OfflineParams
+    run_class = OfflineRun
     """Base class for pure offline RL algorithms.
 
     Subclasses own their policy/networks/replay buffer and implement
@@ -74,42 +77,32 @@ class OfflineRLAlgorithm(BaseAlgorithm):
         self,
         env: OfflineEnvSpec,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        batch_size: int = 256,
-        gamma: float = 0.99,
-        offline_sampling: str = "with_replace",
-        seed: int = 1,
-        device: str | torch.device = "auto",
-        logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_steps: Optional[int] = 50,
-        num_eval_episodes: int = 100,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
+        logger: Optional[Logger] = None,
+        params: Optional[OfflineParams] = None,
+        run: Optional[OfflineRun] = None,
+        **overrides: Any,
     ) -> None:
+        params, run = self._resolve_inputs(params, run, overrides)
+        buffer_size = params.buffer_size
+        batch_size = params.batch_size
+        gamma = params.gamma
+        offline_sampling = params.offline_sampling
         super().__init__(
-            env=env, eval_env=eval_env, seed=seed, device=device, logger=logger
+            env=env, eval_env=eval_env, seed=run.seed, device=run.device, logger=logger
         )
+        if self.params is None:
+            # A subclass with nothing of its own to set up has not bound its schema.
+            self._bind_params(params)
+        for field in fields(self.run_class):
+            if field.name not in {"seed", "device"}:
+                setattr(self, field.name, getattr(run, field.name))
+        self.num_eval_steps = 50 if run.num_eval_steps is None else int(run.num_eval_steps)
+        self.num_eval_episodes = int(run.num_eval_episodes)
         self.buffer_size = buffer_size
-        self.buffer_device = buffer_device
         self.batch_size = batch_size
         self.gamma = gamma
         self.offline_sampling = offline_sampling
-        self.std_log = std_log
-        self.log_freq = log_freq
-        self.eval_freq = eval_freq
-        self.num_eval_steps = 50 if num_eval_steps is None else int(num_eval_steps)
-        self.num_eval_episodes = int(num_eval_episodes)
-        self.checkpoint_dir = checkpoint_dir
-        self.checkpoint_freq = checkpoint_freq
-        self.save_replay_buffer = save_replay_buffer
-        self.save_final_checkpoint = save_final_checkpoint
         self.num_envs = env.num_envs
 
     @abstractmethod

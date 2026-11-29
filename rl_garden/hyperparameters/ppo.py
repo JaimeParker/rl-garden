@@ -4,11 +4,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OnPolicyParams
 from rl_garden.networks import KernelInit
 
 
 @dataclass
-class PPOParams:
+class PPOParams(OnPolicyParams):
     """Constructor defaults for PPO."""
 
     learning_rate: float = 0.0003

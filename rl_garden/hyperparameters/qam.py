@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams
 from rl_garden.networks import Activation, KernelInit
 from rl_garden.networks.actor_critic import BackboneType
 
 
 @dataclass
-class QAMParams:
+class QAMParams(OfflineParams):
     """Defaults of the QAM learning algorithm."""
 
     # Target critic Polyak update coefficient.

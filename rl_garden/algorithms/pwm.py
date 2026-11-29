@@ -34,6 +34,7 @@ the checkpoint metadata instead).
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import warnings
@@ -43,8 +44,7 @@ from typing import Any, Optional
 import torch
 import torch.nn as nn
 
-from rl_garden.hyperparameters import resolve_params
-from rl_garden.hyperparameters.pwm import PWMParams
+from rl_garden.hyperparameters.pwm import PWMParams, PWMRun
 from rl_garden.algorithms.offline import OfflineEnvSpec
 from rl_garden.algorithms.offline_model_based import OfflineModelBasedAlgorithm
 from rl_garden.buffers.mmap_multitask_episode_buffer import MmapMultitaskEpisodeBuffer
@@ -461,6 +461,7 @@ class PWM(PWMCore, OfflineModelBasedAlgorithm):
     )
 
     params_class = PWMParams
+    run_class = PWMRun
 
     def __init__(
         self,
@@ -470,55 +471,29 @@ class PWM(PWMCore, OfflineModelBasedAlgorithm):
         task_idx: int,
         mmap_dir: str | Path,
         mmap_mode: MmapMode = "create",
-        buffer_size: int = 1_000_000,
-        batch_size: int = 512,
-        gamma: float = 0.99,
         lr_decay_steps: int = 10_000,
-        seed: int = 1,
-        device: str | torch.device = "auto",
-        logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 0,
-        num_eval_episodes: int = 10,
-        num_eval_steps: int = 1_000,
         eval_env: Optional[Any] = None,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
+        logger: Optional[Logger] = None,
         params: PWMParams | None = None,
+        run: PWMRun | None = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
-        super().__init__(
-            env=env,
-            buffer_size=buffer_size,
-            buffer_device="cpu",  # MmapMultitaskEpisodeBuffer is always CPU-backed.
-            batch_size=batch_size,
-            gamma=gamma,
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            num_eval_episodes=num_eval_episodes,
-            eval_env=eval_env,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
-        )
+        params, run = self._resolve_inputs(params, run, overrides)
+        input_params = params
+        # The start-state sampler does not read offline_sampling.
+        params = dataclasses.replace(params, offline_sampling="with_replace")
+        # MmapMultitaskEpisodeBuffer is always CPU-backed.
+        run = dataclasses.replace(run, buffer_device="cpu")
+        super().__init__(env, eval_env=eval_env, logger=logger, params=params, run=run)
         self._bind_params(params)
+        self.params = input_params
         self.world_model_checkpoint = str(world_model_checkpoint)
         self.task_idx = int(task_idx)
         self.mmap_dir = mmap_dir
         self.mmap_mode = mmap_mode
         self._init_pwm_params(
             params=params,
-            gamma=gamma,
+            gamma=params.gamma,
             lr_decay_steps=lr_decay_steps,
         )
         self._setup_model()

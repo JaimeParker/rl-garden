@@ -23,9 +23,13 @@ use_sarsa_reference: true
 sarsa_hidden_dims: [256, 256]
 sarsa_lr: 0.0003
 
-hidden_dim: 256
-actor_hidden_layers: 2
-critic_hidden_layers: 2
+net_arch:
+  pi:
+  - 256
+  - 256
+  qf:
+  - 256
+  - 256
 kernel_init: orthogonal_near_zero_output
 
 n_critics: 2

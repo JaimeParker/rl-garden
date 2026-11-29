@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any, Optional, Sequence
 
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.hyperparameters.sac import SACFlowParams
 from rl_garden.algorithms.sac import SAC
 from rl_garden.policies.sac_flow_policy import SACFlowPolicy
@@ -38,13 +38,17 @@ class SACFlow(SAC):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        params: SACFlowParams | None = None,
+        params: Optional[SACFlowParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **sac_kwargs: Any,
     ) -> None:
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: sac_kwargs.pop(name) for name in tuple(sac_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         denoising_steps = params.denoising_steps
         noise_std = params.noise_std
         flow_hidden_dims = params.flow_hidden_dims
@@ -56,7 +60,7 @@ class SACFlow(SAC):
         self.noise_std = noise_std
         self.flow_hidden_dims = self._flow_hidden_dims(flow_hidden_dims)
         self.flow_use_layer_norm = flow_use_layer_norm
-        super().__init__(env, eval_env, params=params, **sac_kwargs)
+        super().__init__(env, eval_env, params=params, run=run, **sac_kwargs)
 
     def _policy_kwargs(self, observation_space) -> dict[str, Any]:
         # SACFlowPolicy accepts every SAC keyword; its flow actor ignores the

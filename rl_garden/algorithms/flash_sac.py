@@ -28,8 +28,8 @@ from rl_garden.buffers.nstep_buffer import NStepReplayBuffer
 from rl_garden.common.logger import Logger
 from rl_garden.common.reward_normalizer import RewardNormalizer
 from rl_garden.common.training_phase import InitialTrainingPhase
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.flash_sac import FlashSACParams
+from rl_garden.hyperparameters.loop import OffPolicyRun
 from rl_garden.observations import (
     ObservationContractError,
     ObservationSchema,
@@ -153,59 +153,24 @@ class FlashSAC(SACCore, OffPolicyAlgorithm):
         env: Any,
         eval_env: Optional[Any] = None,
         *,
-        buffer_size: int = 1_000_000,
-        buffer_device: str = "cuda",
-        learning_starts: int = 4_000,
-        batch_size: int = 1024,
-        gamma: float = 0.99,
-        training_freq: int = 512,
-        utd: float = 1.0,
-        bootstrap_at_done: str = "truncated",
         asymmetric_obs_dim: int = 0,
         use_compile: bool = False,
         compile_mode: str = "default",
         use_amp: bool = False,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        eval_freq: int = 25,
-        num_eval_steps: int = 50,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_replay_buffer: bool = False,
-        save_final_checkpoint: bool = True,
         initial_training_phase: Optional[InitialTrainingPhase] = None,
-        params: FlashSACParams | None = None,
+        params: Optional[FlashSACParams] = None,
+        run: Optional[OffPolicyRun] = None,
         **overrides: Any,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
-        tau = params.tau
+        params, run = self._resolve_inputs(params, run, overrides)
         target_entropy = params.target_entropy
         super().__init__(
             env=env,
             eval_env=eval_env,
-            buffer_size=buffer_size,
-            buffer_device=buffer_device,
-            learning_starts=learning_starts,
-            batch_size=batch_size,
-            gamma=gamma,
-            tau=tau,
-            training_freq=training_freq,
-            utd=utd,
-            bootstrap_at_done=bootstrap_at_done,
-            seed=seed,
-            device=device,
+            params=params,
+            run=run,
             logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=eval_freq,
-            num_eval_steps=num_eval_steps,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=save_replay_buffer,
-            save_final_checkpoint=save_final_checkpoint,
             initial_training_phase=initial_training_phase,
         )
         self._bind_params(params)

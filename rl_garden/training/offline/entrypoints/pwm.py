@@ -135,7 +135,8 @@ def build_pwm(
     ``buffer_size``, ``num_eval_steps``), which are otherwise read from
     ``args.dataset_dir``."""
     from rl_garden.hyperparameters import params_kwargs
-    from rl_garden.hyperparameters.pwm import PWMParams
+    from rl_garden.hyperparameters.loop import run_kwargs
+    from rl_garden.hyperparameters.pwm import PWMParams, PWMRun
     from rl_garden.training.inspection import construct_agent
 
     if algorithm_cls is None:
@@ -150,28 +151,18 @@ def build_pwm(
         layout = {key: getattr(task_layout, key) for key in layout_keys}
     kwargs = {
         **params_kwargs(args, PWMParams),
+        **run_kwargs(args, PWMRun, checkpoint_dir=None, num_eval_episodes=args.eval_runs,
+                     num_eval_steps=layout["num_eval_steps"]),
         "env": env_spec,
         "world_model_checkpoint": args.world_model_checkpoint,
         "task_idx": layout["task_idx"],
         "mmap_dir": args.mmap_dir,
         "mmap_mode": "create",
+        # The task's episodes decide the capacity, whatever --buffer-size says.
         "buffer_size": layout["buffer_size"],
-        "batch_size": args.batch_size,
-        "gamma": args.gamma,
         "lr_decay_steps": args.num_offline_steps,
-        "seed": args.seed,
-        "device": args.device,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
-        "eval_freq": args.eval_freq,
-        "num_eval_episodes": args.eval_runs,
-        "num_eval_steps": layout["num_eval_steps"],
         "eval_env": eval_env,
-        "checkpoint_dir": None,
-        "checkpoint_freq": args.checkpoint_freq,
-        "save_replay_buffer": args.save_replay_buffer,
-        "save_final_checkpoint": args.save_final_checkpoint,
     }
     return construct_agent(algorithm_cls, **{**kwargs, **extra_kwargs})
 

@@ -37,7 +37,7 @@ import numpy as np
 import torch
 
 from rl_garden.algorithms.unio4 import UniO4
-from rl_garden.hyperparameters import resolve_params
+from rl_garden.hyperparameters.bppo import BPPORun
 from rl_garden.hyperparameters.unio4_ope import UniO4OPEParams
 from rl_garden.common.optim import make_optimizer
 from rl_garden.models.dynamics import EnsembleDynamicsModel, get_termination_fn, rollout_q_mean, train_ensemble
@@ -70,18 +70,22 @@ class UniO4OPE(UniO4):
         *,
         task: str,
         params: Optional[UniO4OPEParams] = None,
+        run: Optional[BPPORun] = None,
         **unio4_kwargs: Any,
     ) -> None:
         """``task``: env-family string (e.g. ``"halfcheetah-medium-v2"``)
         used only to pick a ``termination_fn`` -- ``OfflineEnvSpec`` carries
         no env id, so this can't be inferred from ``env``."""
-        parameter_names = self.params_class.__dataclass_fields__
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
         overrides = {name: unio4_kwargs.pop(name) for name in tuple(unio4_kwargs)
-                     if name in parameter_names}
-        params = resolve_params(self.params_class, params, overrides)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         self._termination_fn = get_termination_fn(task)
 
-        super().__init__(env, params=params, **unio4_kwargs)
+        super().__init__(env, params=params, run=run, **unio4_kwargs)
 
         self._dynamics_trained = False
         self._last_ope_check = 0

@@ -54,6 +54,7 @@ def build_rssm_pretrain(
     is unused: the agent trains on its dataset alone."""
     from rl_garden.hyperparameters import params_kwargs
     from rl_garden.hyperparameters.dreamer import RSSMPretrainParams
+    from rl_garden.hyperparameters.loop import OfflineRun, run_kwargs
     from rl_garden.training.inspection import construct_agent
 
     del eval_env
@@ -63,20 +64,12 @@ def build_rssm_pretrain(
         algorithm_cls = RSSMPretrain
     kwargs = {
         **params_kwargs(args, RSSMPretrainParams),
+        **run_kwargs(args, OfflineRun, checkpoint_dir=None, eval_freq=0, save_replay_buffer=False),
         "env": env_spec,
         "dataset_dir": args.dataset_dir,
         "dataset_backend": args.dataset_backend,
-        "batch_size": args.batch_size,
         "compute_dtype": args.compute_dtype,
-        "buffer_device": args.buffer_device,
-        "seed": args.seed,
-        "device": args.device,
         "logger": logger,
-        "std_log": args.std_log,
-        "log_freq": args.log_freq,
-        "checkpoint_dir": None,
-        "checkpoint_freq": args.checkpoint_freq,
-        "save_final_checkpoint": args.save_final_checkpoint,
     }
     return construct_agent(algorithm_cls, **{**kwargs, **extra_kwargs})
 

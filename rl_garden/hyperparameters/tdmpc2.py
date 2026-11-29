@@ -1,6 +1,8 @@
 """Model-based learning settings shared by algorithms and CLI Args."""
 from dataclasses import dataclass
 
+from rl_garden.hyperparameters.loop import OfflineParams, OffPolicyParams, loop_field
+
 
 @dataclass
 class TDMPC2CoreParams:
@@ -32,9 +34,11 @@ class TDMPC2CoreParams:
 
 
 @dataclass
-class TDMPC2Params(TDMPC2CoreParams):
+class TDMPC2Params(TDMPC2CoreParams, OffPolicyParams):
     """Constructor settings for TDMPC2."""
 
+    batch_size: int = loop_field(256)
+    tau: float = loop_field(TDMPC2CoreParams.tau)
     use_planner: bool = True
     num_samples: int = 512
     num_elites: int = 64
@@ -46,7 +50,7 @@ class TDMPC2Params(TDMPC2CoreParams):
 
 
 @dataclass
-class TDMPC2MultitaskParams(TDMPC2CoreParams):
+class TDMPC2MultitaskParams(TDMPC2CoreParams, OfflineParams):
     """Constructor settings for TDMPC2Multitask."""
 
     task_dim: int = 96

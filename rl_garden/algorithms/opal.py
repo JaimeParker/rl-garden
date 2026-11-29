@@ -25,8 +25,8 @@ import torch
 from rl_garden.algorithms.offline import OfflineEnvSpec, OfflineRLAlgorithm
 from rl_garden.buffers.windowed_trajectory_dataset import WindowedTrajectoryDataset
 from rl_garden.common.logger import Logger
-from rl_garden.hyperparameters import resolve_params
 from rl_garden.hyperparameters.opal import OPALParams
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.encoders.config import EncoderConfig
 from rl_garden.networks.opal_vae import OPALVAE
 from rl_garden.observations import ObservationContractError, ObsGroups
@@ -61,41 +61,28 @@ class OPAL(OfflineRLAlgorithm):
         env: OfflineEnvSpec,
         dataset_path: str,
         *,
-        batch_size: int = 256,
         num_traj: Optional[int] = None,
         encoder_config: Optional[EncoderConfig] = None,
         obs_groups: Optional[ObsGroups] = None,
-        seed: int = 1,
-        device: str | torch.device = "auto",
         logger: Optional[Logger] = None,
-        std_log: bool = True,
-        log_freq: int = 1_000,
-        checkpoint_dir: Optional[str] = None,
-        checkpoint_freq: int = 0,
-        save_final_checkpoint: bool = True,
         params: Optional[OPALParams] = None,
+        run: Optional[OfflineRun] = None,
         **overrides,
     ) -> None:
-        params = resolve_params(self.params_class, params, overrides)
+        params, run = self._resolve_inputs(params, run, overrides)
+        input_params = params
+        # The dataset is read directly: no replay buffer is filled and nothing is evaluated.
+        params = dataclasses.replace(
+            params, buffer_size=1, gamma=0.99, offline_sampling="with_replace"
+        )
+        run = dataclasses.replace(
+            run, buffer_device="cpu", eval_freq=0, save_replay_buffer=False
+        )
         super().__init__(
-            env=env,
-            buffer_size=1,
-            buffer_device="cpu",
-            batch_size=batch_size,
-            offline_sampling="with_replace",
-            seed=seed,
-            device=device,
-            logger=logger,
-            std_log=std_log,
-            log_freq=log_freq,
-            eval_freq=0,
-            eval_env=None,
-            checkpoint_dir=checkpoint_dir,
-            checkpoint_freq=checkpoint_freq,
-            save_replay_buffer=False,
-            save_final_checkpoint=save_final_checkpoint,
+            env=env, eval_env=None, logger=logger, params=params, run=run
         )
         self._bind_params(params)
+        self.params = input_params
         self.dataset_path = dataset_path
 
         self.vae_hidden_dims = tuple(params.vae_hidden_dims)

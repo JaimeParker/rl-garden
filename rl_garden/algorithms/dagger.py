@@ -33,6 +33,7 @@ return machinery, so ``self.nstep`` is never read.
 """
 from __future__ import annotations
 
+import dataclasses
 import time
 from collections import defaultdict
 from typing import Any, Optional
@@ -41,6 +42,7 @@ import torch
 
 from rl_garden.algorithms.bc import BC
 from rl_garden.hyperparameters.dagger import DAggerParams
+from rl_garden.hyperparameters.loop import OfflineRun
 from rl_garden.buffers.replay_buffer import ReplayBuffer
 from rl_garden.buffers.demo_intervention import DemoInterventionMixin
 from rl_garden.common.eval_metrics import masked_episode_metrics
@@ -66,8 +68,8 @@ class DAgger(DemoInterventionMixin, BC):
         beta_rounds: int = 15,
         rollout_steps_per_round: int = 1_000,
         gradient_steps_per_round: int = 100,
-        buffer_size: int = 1,
         params: Optional[DAggerParams] = None,
+        run: Optional[OfflineRun] = None,
         **bc_kwargs: Any,
     ) -> None:
         if rollout_steps_per_round <= 0:
@@ -78,18 +80,29 @@ class DAgger(DemoInterventionMixin, BC):
             raise ValueError(
                 f"gradient_steps_per_round must be positive, got {gradient_steps_per_round}."
             )
+        input_names = (
+            self.params_class.__dataclass_fields__.keys()
+            | self.run_class.__dataclass_fields__.keys()
+        )
+        overrides = {name: bc_kwargs.pop(name) for name in tuple(bc_kwargs)
+                     if name in input_names}
+        params, run = self._resolve_inputs(params, run, overrides)
         # BC builds its own self.replay_buffer unconditionally in
         # _setup_model() but DAgger never writes to it -- all real data goes
         # through self.offline_replay_buffer (below) instead. Kept tiny
         # rather than exposed to the caller, same reasoning DiffusionBC uses
         # for its own unused replay_buffer (buffer_size=1 there too).
-        # ReplayBuffer (BC's buffer, always Dict now) validates
+        # ReplayBuffer (BC's buffer, Dict observations only) validates
         # per_env_buffer_size = buffer_size // num_envs >= 1 at construction,
         # so floor buffer_size at num_envs even though this buffer is never
         # actually added to.
         self._init_prior_data_params()
-        buffer_size = max(buffer_size, getattr(env, "num_envs", 1))
-        super().__init__(env=env, eval_env=eval_env, buffer_size=buffer_size, params=params, **bc_kwargs)
+        input_params = params
+        params = dataclasses.replace(
+            params, buffer_size=max(params.buffer_size, getattr(env, "num_envs", 1))
+        )
+        super().__init__(env=env, eval_env=eval_env, params=params, run=run, **bc_kwargs)
+        self.params = input_params
 
         self.expert = expert
         self.beta_rounds = beta_rounds

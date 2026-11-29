@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Optional
 
+from rl_garden.hyperparameters.loop import OfflineParams
 from rl_garden.hyperparameters.shared import OfflineOptimizationArgs
 from rl_garden.networks import KernelInit
 
 
 @dataclass
-class BCParams(OfflineOptimizationArgs):
+class BCParams(OfflineOptimizationArgs, OfflineParams):
     """Constructor defaults for BC."""
 
     actor_lr: float = 0.0003

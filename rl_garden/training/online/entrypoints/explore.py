@@ -93,6 +93,10 @@ class ExPLOREArgs(ExPLOReParams, RLPDArgs):
     space) only.
     """
 
+    buffer_size: int = 200_000
+    batch_size: int = 512
+    utd: float = 4.0
+
 
 
 def _explore_algorithm_cls() -> type:

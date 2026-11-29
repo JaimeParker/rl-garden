@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from rl_garden.hyperparameters.loop import OfflineParams, loop_field
 from rl_garden.hyperparameters.td3_bc import TD3CoreParams
 
 
 @dataclass
-class ReBRACParams(TD3CoreParams):
-    """Defaults matching the ReBRAC learning core."""
+class ReBRACParams(TD3CoreParams, OfflineParams):
+    """Defaults matching the ReBRAC learning core and its offline loop."""
+
+    # Offline minibatch size.
+    batch_size: int = loop_field(1024)
 
     # Actor learning rate.
     actor_lr: float = 1e-3

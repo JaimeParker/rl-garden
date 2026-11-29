@@ -152,6 +152,9 @@ class SUPEArgs(ExPLOREArgs):
     budget is ``total_timesteps * horizon``.
     """
 
+    buffer_size: int = 200_000
+    batch_size: int = 512
+    utd: float = 4.0
     opal_checkpoint: str = ""
     horizon: int = 4
 
