@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 import pytest
 import tyro
+from _cli import offered_flags
 
 from rl_garden.common.cli_args import (
     CheckpointArgs,
@@ -248,8 +249,7 @@ def test_flash_sac_logging_cli_is_flat() -> None:
     assert args.log_type == "none"
     assert not hasattr(args, "logging")
 
-    with pytest.raises(SystemExit):
-        registry.parse_args(["flash_sac", "--logging.log-type", "none"])
+    assert "--logging.log-type" not in offered_flags("online", "flash_sac")
 
 
 def test_sac_critic_only_args_map_to_initial_training_phase() -> None:

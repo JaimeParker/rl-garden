@@ -1,9 +1,11 @@
-"""Shared pytest configuration: filename-based lane markers and global-state isolation."""
+"""Shared pytest configuration: filename-based lane markers, global-state isolation and the
+slowest-tests summary."""
 from __future__ import annotations
 
 import fnmatch
 import os
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 # torch's _inductor.async_compile pre-warms a multiprocess compile pool at import time.
@@ -65,6 +67,41 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         for marker in _lane_markers_for(Path(str(item.fspath)).name):
             item.add_marker(getattr(pytest.mark, marker))
+
+
+def pytest_terminal_summary(terminalreporter):
+    """Slowest test files and functions, when PYTEST_TIME_SUMMARY=N is positive.
+
+    Sums setup, call and teardown of every report the session received; under
+    xdist the controller holds the reports of all workers.
+    """
+    raw = os.environ.get("PYTEST_TIME_SUMMARY", "")
+    top = int(raw) if raw.isdigit() else 0
+    reports = [
+        report
+        for group in terminalreporter.stats.values()
+        for report in group
+        if getattr(report, "when", None) in ("setup", "call", "teardown")
+    ]
+    if not top or not reports:
+        return
+    for title, key in (
+        ("files", lambda nodeid: nodeid.split("::")[0]),
+        # "[params]" and the "@group" suffix of --dist loadgroup.
+        ("functions", lambda nodeid: nodeid.split("[")[0].split("@")[0]),
+    ):
+        seconds, cases = defaultdict(float), defaultdict(set)
+        for report in reports:
+            name = key(report.nodeid)
+            seconds[name] += getattr(report, "duration", 0.0)
+            cases[name].add(report.nodeid)
+        terminalreporter.write_sep("-", f"slowest {top} test {title}")
+        terminalreporter.write_line(f"{'total s':>9} {'cases':>6} {'mean s':>8}  name")
+        for name in sorted(seconds, key=seconds.get, reverse=True)[:top]:
+            count = len(cases[name])
+            terminalreporter.write_line(
+                f"{seconds[name]:9.1f} {count:6d} {seconds[name] / count:8.2f}  {name}"
+            )
 
 
 @pytest.fixture(autouse=True)
